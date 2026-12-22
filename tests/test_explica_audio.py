@@ -135,19 +135,15 @@ class PlayerTest(unittest.TestCase):
             self.assertIsNone(ea.load_state()["pid"])
 
 
-class VoiceTest(TempHome):
-    def test_each_language_has_its_engine_and_a_chosen_voice_wins(self):
-        os.environ.pop("EXPLICA_AUDIO_MOTOR")
-        config = ea.load_config()
-        self.assertEqual(ea.resolve_voice(config, "pt"), ("kitten", None))
-        self.assertEqual(ea.resolve_voice(config, "en"), ("kokoro", None))
-        config["vozes"]["pt"] = "Camila"
-        self.assertEqual(ea.resolve_voice(config, "pt"), ("kitten", "Camila"))
+class SettingsTest(TempHome):
+    def test_defaults(self):
+        self.assertEqual(ea.load_config(), {"velocidade": 1.0, "voz": "F2"})
+        self.assertIn(ea.DEFAULT_VOICE, ea.VOICES)
 
-    def test_settings_of_older_versions_are_ignored(self):
-        ea.write_json(ea.home() / "config.json", {"motor": "kokoro", "pesos": "int4", "lexico": "desligado",
-                                                  "velocidade": 1.1, "vozes": {"pt": "kitten:Rafael", "es": "x"}})
-        self.assertEqual(ea.load_config(), {"velocidade": 1.1, "vozes": {"pt": "Rafael"}})
+    def test_settings_that_make_no_sense_are_ignored(self):
+        ea.write_json(ea.home() / "config.json", {"motor": "kokoro", "velocidade": 1.1, "voz": "Beatriz",
+                                                  "vozes": {"pt": "Beatriz"}})
+        self.assertEqual(ea.load_config(), {"velocidade": 1.1, "voz": "F2"})
 
     def test_only_portuguese_and_english(self):
         self.assertEqual([ea.language_of(x) for x in ("pt-BR", "en-US", "EN", None, "fr", "es")],
@@ -202,8 +198,10 @@ class CommandsTest(TempHome):
         out, code = self.run_cli("narrar", stdin="```json\n" + json.dumps(narration) + "\n```")
         self.assertEqual(code, 0, out)
         self.assertTrue(Path(out["audio"]).exists())
-        self.assertTrue(Path(out["transcricao"]).exists())
-        self.assertEqual(out["idioma"], "pt")
+        transcript = Path(out["transcricao"]).read_text(encoding="utf-8")
+        self.assertIn("O fluxo de login troca e-mail e senha", transcript)
+        self.assertIn("Voz: F2 (gerada por IA)", transcript)
+        self.assertEqual((out["idioma"], out["voz"]), ("pt", "F2"))
         self.assertEqual(out["legenda"].split(" · ")[0], "Fluxo de login")
         self.assertEqual([m["valido"] for m in out["roteiro"]], [True, False])
         self.assertEqual(len(out["avisos"]), 1)
@@ -224,34 +222,31 @@ class CommandsTest(TempHome):
 
     def test_velocidade(self):
         out, _ = self.run_cli("velocidade")
-        self.assertEqual(out["velocidade"], 0.93)
+        self.assertEqual(out["velocidade"], 1.0)
         out, code = self.run_cli("velocidade", "1,3x")
         self.assertEqual((code, out["velocidade"]), (0, 1.3))
         self.assertEqual(self.run_cli("velocidade")[0]["velocidade"], 1.3)
         for wrong in ("3", "rápido"):
             out, code = self.run_cli("velocidade", wrong)
             self.assertEqual(code, 1)
-            self.assertIn("0.5", out["dica"])
+            self.assertIn("0.7", out["dica"])
 
     def test_vozes_plays_the_samples(self):
         out, code = self.run_cli("vozes", "--sem-audio")
         self.assertEqual(code, 0, out)
-        self.assertEqual([s["ordem"] for s in out["amostras"]], [1, 2])
+        self.assertEqual([s["nome"] for s in out["amostras"]], list(ea.VOICES))
+        self.assertEqual([s["ordem"] for s in out["amostras"]], list(range(1, 11)))
         self.assertTrue(Path(out["audio"]).with_suffix(".json").exists())
-        self.assertNotIn("comparacao", out)
 
     def test_vozes_with_a_name_chooses_it(self):
-        ea.write_json(ea.kitten_dir() / "config.json", KITTEN_CONFIG)
-        out, code = self.run_cli("vozes", "beatriz")
-        self.assertEqual((code, out["voz"], out["idioma"]), (0, "Beatriz", "pt"))
-        self.assertEqual(ea.load_config()["vozes"], {"pt": "Beatriz"})
-        out, code = self.run_cli("vozes", "af_heart")
-        self.assertEqual((code, out["idioma"]), (0, "en"))
+        out, code = self.run_cli("vozes", "m3")
+        self.assertEqual((code, out["voz"]), (0, "M3"))
+        self.assertEqual(ea.load_config()["voz"], "M3")
+        self.assertEqual(self.run_cli("info")[0]["voz"], "M3")
         out, code = self.run_cli("vozes", "Fulana")
         self.assertEqual(code, 1)
-        self.assertIn("Beatriz", out["dica"])
-        self.run_cli("vozes", "padrão")
-        self.assertEqual(ea.load_config()["vozes"], {})
+        self.assertIn("F2", out["dica"])
+        self.assertEqual(self.run_cli("vozes", "padrão")[0]["voz"], ea.DEFAULT_VOICE)
 
     def test_setup_speaks_and_reports_the_player(self):
         out, code = self.run_cli("setup", "--sem-audio")
@@ -384,15 +379,16 @@ class PackagingTest(unittest.TestCase):
         for name in ("player_mcp.py", "player.html"):
             text = SCRIPT.with_name(name).read_text(encoding="utf-8")
             self.assertIn(f'"{ea.VERSION}"', text, name)
-        self.assertEqual(found, {"0.3.1"})
+        self.assertEqual(found, {"0.4.0"})
 
     def test_docs_do_not_mention_what_was_removed(self):
-        files = [ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "hooks" / "hooks.json",
+        files = [ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "THIRD_PARTY_NOTICES.md", ROOT / "hooks" / "hooks.json",
                  *(ROOT / "skills" / "explica-audio").rglob("*.md"), SCRIPT, SCRIPT.with_name("motor_tts.py")]
         for path in files:
             text = path.read_text(encoding="utf-8")
-            for gone in ("--quiz", "--curto", "--completo", "/explica-audio config", "int4", "--todos"):
-                self.assertFalse(gone in text, f"{gone} ainda aparece em {path.name}")
+            for gone in ("--quiz", "--curto", "--completo", "/explica-audio config", "--todos", "kitten",
+                         "kokoro", "espeak", "beatriz", "130 mb"):
+                self.assertFalse(gone in text.lower(), f"{gone} ainda aparece em {path.name}")
 
 
 class FakeHub:
@@ -408,7 +404,7 @@ class FakeHub:
                 pass
 
             def do_GET(self):
-                prefix = f"/{ea.KITTEN_REPO}/resolve/{ea.KITTEN_REVISION}/"
+                prefix = f"/{ea.MODEL_REPO}/resolve/{ea.MODEL_REVISION}/"
                 name = self.path[len(prefix):] if self.path.startswith(prefix) else None
                 hub.requests.append((name, self.headers.get("Range")))
                 if name not in hub.files:
@@ -444,20 +440,13 @@ class FakeHub:
         self.server.server_close()
 
 
-KITTEN_CONFIG = {"type": "KITTEN2_TINY", "vocab": "vocab.json",
-                 "languages": {"pt": {"model_files": {"int8": "m_int8.onnx", "int4": "m_int4.onnx"},
-                                      "voices": "voices_pt.npz"},
-                               "en": {"model_files": {"int8": "m_int8.onnx", "int4": "m_int4.onnx"},
-                                      "voices": "voices_en.npz"}},
-                 "voices": {"pt": [{"key": "b", "name": "Beatriz"}, {"key": "c", "name": "Camila"}]}}
-
-
 class DownloadTest(TempHome):
     def setUp(self):
         super().setUp()
-        self.files = {"config.json": json.dumps(KITTEN_CONFIG).encode(), "vocab.json": b"{}",
-                      "m_int8.onnx": os.urandom(300_000), "m_int4.onnx": os.urandom(150_000),
-                      "voices_pt.npz": b"pt" * 1000, "voices_en.npz": b"en" * 1000}
+        self.files = {"onnx/voz.onnx": os.urandom(300_000), "onnx/tts.json": b"{}", "voice_styles/F2.json": b"f" * 900}
+        patch = mock.patch.object(ea, "MODEL_FILES", {name: len(data) for name, data in self.files.items()})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def hub(self, **options) -> FakeHub:
         hub = FakeHub(self.files, **options)
@@ -466,34 +455,57 @@ class DownloadTest(TempHome):
         self.addCleanup(os.environ.pop, "HF_ENDPOINT", None)
         return hub
 
-    def test_only_the_language_in_use_is_downloaded(self):
+    def test_everything_comes_once(self):
         hub = self.hub()
-        ea.download_models("kitten", "pt")
-        fetched = sorted(name for name, _ in hub.requests)
-        self.assertEqual(fetched, ["config.json", "m_int8.onnx", "vocab.json", "voices_pt.npz"])
-        self.assertEqual((ea.kitten_dir() / "m_int8.onnx").read_bytes(), self.files["m_int8.onnx"])
-        self.assertTrue(ea.model_files_ready("kitten", "pt"))
+        self.assertFalse(ea.model_ready())
+        self.assertEqual(ea.download_model(), sum(map(len, self.files.values())))
+        self.assertEqual(sorted(name for name, _ in hub.requests), sorted(self.files))
+        for name, data in self.files.items():
+            self.assertEqual((ea.model_dir() / name).read_bytes(), data)
+        self.assertTrue(ea.model_ready())
         hub.requests.clear()
-        ea.download_models("kitten", "pt")          # nothing to do the second time
+        self.assertEqual(ea.download_model(), 0)
         self.assertEqual(hub.requests, [])
 
+    def test_a_damaged_file_is_downloaded_again(self):
+        self.hub()
+        ea.download_model()
+        (ea.model_dir() / "onnx/voz.onnx").write_bytes(b"pela metade")
+        self.assertFalse(ea.model_ready())
+        ea.download_model()
+        self.assertTrue(ea.model_ready())
+
     def test_an_interrupted_download_resumes(self):
-        hub = self.hub(fail_once={"m_int8.onnx"})
+        hub = self.hub(fail_once={"onnx/voz.onnx"})
         with mock.patch.object(ea.time, "sleep"):
-            ea.download_models("kitten", "pt")
-        self.assertEqual((ea.kitten_dir() / "m_int8.onnx").read_bytes(), self.files["m_int8.onnx"])
-        ranges = [r for name, r in hub.requests if name == "m_int8.onnx"]
+            ea.download_model()
+        self.assertEqual((ea.model_dir() / "onnx/voz.onnx").read_bytes(), self.files["onnx/voz.onnx"])
+        ranges = [r for name, r in hub.requests if name == "onnx/voz.onnx"]
         self.assertEqual(ranges[0], None)
         self.assertTrue(ranges[1].startswith("bytes="))
-        self.assertFalse((ea.kitten_dir() / "m_int8.onnx.part").exists())
+        self.assertFalse((ea.model_dir() / "onnx/voz.onnx.part").exists())
+
+    def test_a_file_with_another_size_is_refused(self):
+        ea.MODEL_FILES["onnx/tts.json"] = 99
+        self.hub()
+        with mock.patch.object(ea.time, "sleep"), self.assertRaises(ea.UserError):
+            ea.download_model()
+        self.assertFalse((ea.model_dir() / "onnx/tts.json").exists())
 
     def test_missing_file_is_a_clear_error(self):
-        del self.files["voices_pt.npz"]
+        del self.files["voice_styles/F2.json"]
         self.hub()
         with self.assertRaises(ea.UserError) as caught:
-            ea.download_models("kitten", "pt")
+            ea.download_model()
         self.assertIn("HTTP 404", str(caught.exception))
         self.assertIn("HF_ENDPOINT", caught.exception.dica)
+
+    def test_the_real_list_has_every_voice_and_a_fixed_version(self):
+        mock.patch.stopall()
+        spec.loader.exec_module(ea)
+        self.assertEqual(sorted(Path(n).stem for n in ea.MODEL_FILES if n.startswith("voice_styles/")), sorted(ea.VOICES))
+        self.assertRegex(ea.MODEL_REVISION, r"^[0-9a-f]{40}$")
+        self.assertAlmostEqual(sum(ea.MODEL_FILES.values()) / 1e6, 401, delta=1)
 
 
 class InstallTest(TempHome):
@@ -512,12 +524,9 @@ class InstallTest(TempHome):
 
     def test_prune_removes_only_what_is_never_loaded(self):
         packages = ea.venv_dir() / "lib" / "python3.12" / "site-packages"
-        keep = [packages / "numpy" / "core.py", packages / "onnxruntime" / "capi" / "lib.so",
-                packages / "espeakng_loader" / "espeak-ng-data" / "pt_dict",
-                packages / "espeakng_loader" / "espeak-ng-data" / "phondata"]
+        keep = [packages / "numpy" / "core.py", packages / "onnxruntime" / "capi" / "lib.so"]
         drop = [packages / "numpy" / "tests" / "t.py", packages / "numpy" / "linalg" / "tests" / "t.py",
-                packages / "onnxruntime" / "transformers" / "x.py",
-                packages / "espeakng_loader" / "espeak-ng-data" / "ru_dict"]
+                packages / "onnxruntime" / "transformers" / "x.py", packages / "onnxruntime" / "tools" / "x.py"]
         for path in keep + drop:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"x" * 100)

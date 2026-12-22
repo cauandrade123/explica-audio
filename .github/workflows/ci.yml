@@ -22,11 +22,12 @@ jobs:
         if: runner.os == 'Linux'
         run: uv run --python 3.12 --with playwright python -m unittest tests.test_player -v
 
-  # Installs the real voice engine and speaks one sentence on each system.
-  # Informational: it never blocks a release (the model download depends on Hugging Face).
+  # Installs the real voice and speaks one sentence on each system. It downloads 430 MB, so
+  # not on pull requests. Informational: it never blocks a release (it depends on Hugging Face).
   voz:
     name: Voz de verdade (${{ matrix.os }})
     needs: testes
+    if: github.event_name != 'pull_request'
     continue-on-error: true
     strategy:
       fail-fast: false

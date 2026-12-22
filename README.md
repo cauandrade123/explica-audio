@@ -33,12 +33,12 @@ npx skills add cauandrade123/explica-audio
 /explica-audio setup
 ```
 
-`setup` downloads the voice once (about 130 MB) and asks whether it may register the player in your Claude Code. The player is a small local server whose only job is to show the audio in the chat. It appears from the next session on. Everything lives in `~/.explica-audio`, with no PyTorch.
+`setup` downloads the voice once (about 430 MB) and asks whether it may register the player in your Claude Code. The player is a small local server whose only job is to show the audio in the chat. It appears from the next session on. Everything lives in `~/.explica-audio`, with no PyTorch.
 
 <details>
 <summary>Other ways to install</summary>
 
-- **Claude Code plugin**: `/plugin marketplace add cauandrade123/explica-audio`, then `/plugin install explica-audio@explica-audio`. It brings the player and installs the voice in the background (the `EXPLICA_AUDIO_SEM_PREPARO=1` variable turns that off). The command may show up as `/explica-audio:explica-audio`. Some versions of the app are reported not to show players that come from plugins; if that happens to you, use skills.sh.
+- **Claude Code plugin**: `/plugin marketplace add cauandrade123/explica-audio`, then `/plugin install explica-audio@explica-audio`. It brings the player and downloads the voice in the background, about 430 MB, the first time a session starts (the `EXPLICA_AUDIO_SEM_PREPARO=1` variable turns that off). The command may show up as `/explica-audio:explica-audio`. Some versions of the app are reported not to show players that come from plugins; if that happens to you, use skills.sh.
 - **By hand**: copy `skills/explica-audio` into `~/.claude/skills/` and run `/explica-audio setup`.
 
 </details>
@@ -57,8 +57,8 @@ npx skills add cauandrade123/explica-audio
 | `/explica-audio <what>` | Explains a feature or flow, a file or function, or your latest changes, in about one minute. Then it offers 2 or 3 parts to go deeper on. |
 | `/explica-audio parar` | Stops the audio on the speakers. |
 | `/explica-audio repetir` | Shows the last explanation again. |
-| `/explica-audio vozes` | Plays a sample of each voice. Choose with `/explica-audio vozes <name>`. |
-| `/explica-audio velocidade 0.9` | Changes how fast it speaks (0.5 to 2; the default is 0.93). |
+| `/explica-audio vozes` | Plays a sample of the ten voices. Choose with `/explica-audio vozes M3`. |
+| `/explica-audio velocidade 0.9` | Changes how fast it speaks (0.7 to 2; the default is 1). |
 | `/explica-audio setup` | Installs or repairs the voice and the player. |
 
 ## Where you hear it
@@ -77,7 +77,7 @@ Detection is automatic. To set it by hand, use the `EXPLICA_AUDIO_MODO` environm
 2. A Sonnet subagent reads only the code it needs and writes a one-minute narration for the ear: what it is, the path the data takes and the main pitfall. It also returns `file:line` markers and the parts you can go deeper on.
 3. `explica_audio.py` strips code, URLs and anything that looks like a secret, fixes how dev jargon is pronounced and runs the voice model on your CPU.
 4. Every marker is checked against your files, and markers that don't match are dropped.
-5. Each paragraph is spoken in one go, so the intonation comes out natural. The voice pauses at commas, breathes between sentences, and its excess hiss is taken out.
+5. Each paragraph is spoken in one go, so the intonation comes out natural, and the pauses that the voice would drag out are shortened.
 6. You get the in-chat player or the speakers, with the markers on screen.
 
 ## Privacy and safety
@@ -87,22 +87,19 @@ Detection is automatic. To set it by hand, use the `EXPLICA_AUDIO_MODO` environm
 - The narrator never opens `.env` files, keys or anything git ignores, and never says secret values. The script also redacts anything that looks like a credential before speaking.
 - Audio and transcripts stay in `~/.explica-audio/audios` and are deleted after 7 days.
 
-## Size
+## The voice
 
-The first run downloads the speech libraries (~40 MB) and the model for the language in use (~88 MB for Portuguese, ~115 MB for English). If you have no Python 3.10 to 3.13, uv downloads one too (~25 MB). Installed, that is ~90 MB of libraries (on Windows) plus the model. For comparison, PyTorch alone, which other local voice engines need, is ~127 MB on Windows and ~540 MB on Linux.
+It is [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), by Supertone, running on your CPU. We picked it by ear, in blind tests in Portuguese against smaller local voices, because it sounded the most natural. That is why the first run is big: 400 MB for the voice and about 30 MB of libraries. If you have no Python 3.10 to 3.13, uv downloads one too (~25 MB). Installed, it takes about 490 MB on Windows.
 
-## Voices
+There are ten voices, `F1` to `F5` (women) and `M1` to `M5` (men), and all of them speak Portuguese and English. The default is `F2`.
 
-| Engine | Language | Download | Notes |
-| --- | --- | --- | --- |
-| [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) | Portuguese | ~88 MB | ONNX on the CPU, Apache-2.0. The default voice is Beatriz. |
-| [Kokoro 82M](https://github.com/thewh1teagle/kokoro-onnx) | English | ~115 MB | ONNX on the CPU, Apache-2.0. Downloaded with the first English explanation. |
+The voice has its own license, [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). It is free to use, also at work, but not to deceive, impersonate or harm anyone. If you publish one of the recordings, say that the voice is AI-generated.
 
 The jargon pronunciation list lives in `skills/explica-audio/scripts/lexico_pt_br.json`; add your own words in `~/.explica-audio/lexico.json`.
 
 ## Troubleshooting
 
-- **The voice won't download**: Kitten comes from huggingface.co and Kokoro from github.com, and some company networks block them. You can point `HF_ENDPOINT` at a Hugging Face mirror. If the connection drops, the next `setup` resumes the download.
+- **The voice won't download**: it comes from huggingface.co, and some company networks block that site. You can point `HF_ENDPOINT` at a Hugging Face mirror. If the connection drops, the next `setup` resumes the download.
 - **The player doesn't show up**: open a new session after `setup` and check in `/mcp` that the `explica-audio-player` server is connected (with the plugin, it is called `player`). Its log is `~/.explica-audio/player-mcp.log`.
 - **How did the background install go?**: `~/.explica-audio/instalacao.json` has the phase, the timings and the last error.
 - **No sound on Linux**: install a player such as `pulseaudio-utils`, `pipewire` or `alsa-utils` (`paplay`, `pw-play` or `aplay`).
@@ -126,4 +123,4 @@ The tests use a fake voice engine, so they need no model, network or speakers. T
 
 ## License
 
-MIT. The voice models and speech libraries keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. The voice and the libraries keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

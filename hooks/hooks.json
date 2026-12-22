@@ -1,5 +1,5 @@
 {
-  "description": "Explica Áudio: installs the voice in the background once, so the first /explica-audio doesn't wait. Set EXPLICA_AUDIO_SEM_PREPARO=1 to turn it off.",
+  "description": "Explica Áudio: downloads the voice in the background once (about 430 MB), so the first /explica-audio doesn't wait. Set EXPLICA_AUDIO_SEM_PREPARO=1 to turn it off.",
   "hooks": {
     "SessionStart": [
       {

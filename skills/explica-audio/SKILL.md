@@ -25,13 +25,13 @@ If `uv` is not found, tell the user to install it and stop. macOS/Linux: `curl -
 - `parar`: run `parar` and confirm in one line.
 - `repetir`: run `repetir`, then **Deliver**.
 - `velocidade [número]`: run it and show the result in one line.
-- `vozes [nome]`: run it with a 600000 ms timeout (add `--idioma en` for the English voices). With a name, confirm the choice in one line. Without one, **Deliver** its `audio`, list `ordem · nome · descricao`, and say how to choose (`como_escolher`).
+- `vozes [nome]`: run it with a 600000 ms timeout (add `--idioma en` when the user writes in English). With a name, confirm the choice in one line. Without one, **Deliver** its `audio`, list `nome · descricao` in order, say which one is in use (`voz_atual`) and how to choose (`como_escolher`).
 - `setup`: go to **Setup**.
 - Anything else names what to explain. Go to **Explain**.
 
 ## Explain
 
-1. Run `info` (add `--idioma en` when the user writes in English). If `pronto` is false, say in one line that the voice is being installed once (about 130 MB) or, when `instalando` is true, that it is finishing in the background. Then run `setup --sem-audio` (600000 ms timeout, and `--idioma en` for English) in the same message as step 2, so both run at once.
+1. Run `info`. If `pronto` is false, say in one line that the voice is being downloaded once (about 430 MB) or, when `instalando` is true, that it is finishing in the background. Then run `setup --sem-audio` (600000 ms timeout) in the same message as step 2, so both run at once. If it times out, run it again: the download continues where it stopped.
 2. Launch one subagent with the Agent tool, `subagent_type` "general-purpose" and `model` "sonnet", with this prompt:
    `Read ${CLAUDE_SKILL_DIR}/references/narrator.md and follow it. Target: <what to explain>. Language: <en if the user writes in English, otherwise pt>.`
    Don't read the code yourself. The subagent reads it and returns one JSON object.
@@ -65,6 +65,6 @@ Only after `narrar`, and only when `partes` is not empty.
 
 ## Setup
 
-1. Run `setup` with a 600000 ms timeout, then **Deliver** the test audio. Mention `espaco_mb`.
+1. If `info` says `pronto` is false, tell the user in one line that this downloads the voice once, about 430 MB. Run `setup` with a 600000 ms timeout (add `--idioma en` when the user writes in English); if it times out, run it again, because the download continues where it stopped. Then **Deliver** the test audio and mention `espaco_mb`.
 2. Look at `player.situacao`. When it is `falta registrar` and `modo` is `card` or `ambos`, explain in one or two sentences that the skill can add a small local server, named `player.nome`, to their Claude Code settings, that it only shows the audio player in the chat, and show `player.comando`. Then ask with AskUserQuestion whether to add it ("Pode registrar" / "Agora não").
 3. Only after a yes, run `player --registrar`. When `abrir_nova_sessao` is true, say that the player appears from the next session on. After a no, say that audio keeps coming as a file or on the speakers, and that `/explica-audio setup` asks again.

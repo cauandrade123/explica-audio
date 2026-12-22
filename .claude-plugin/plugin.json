@@ -1,6 +1,6 @@
 {
   "name": "explica-audio",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Explains a feature, a file or your latest changes out loud in about one minute, with a natural voice that runs locally, in an audio player inside the chat. Made for Brazilian Portuguese, works in English too.",
   "author": {
     "name": "Cauã Andrade Conde",
