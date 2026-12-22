@@ -413,7 +413,7 @@
   // ---- start ---------------------------------------------------------------------------------
   if (window.ResizeObserver) { new ResizeObserver(reportSize).observe(document.documentElement); }
   request("ui/initialize", {
-    appInfo: { name: "explica-audio-player", version: "0.4.0" },
+    appInfo: { name: "explica-audio-player", version: "0.4.1" },
     appCapabilities: { availableDisplayModes: ["inline"] },
     protocolVersion: PROTOCOL_VERSION
   }, 10000).then(function (result) {

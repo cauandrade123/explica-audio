@@ -6,23 +6,26 @@ last line of stdout. Progress and logs go to stderr. It never downloads anything
 explica_audio.py puts the model files in place first.
 
 The voice is Supertonic 3 (Supertone): one model for Portuguese and English that runs on the
-CPU with ONNX Runtime. A whole paragraph is spoken at once, because a voice that gets one
-sentence at a time sounds flat. What the model overdoes is its pauses, so those get shorter.
+CPU with ONNX Runtime. It gets several sentences at a time, because one by one they sound
+flat, and several parts are spoken at the same time, which takes half as long. What the model
+overdoes is its pauses, so those get shorter.
 
 Requests:
   {"acao": "sintetizar", "pasta", "segmentos", "idioma", "voz", "velocidade", "saida"}
   {"acao": "vozes", "pasta", "segmentos", "idioma", "vozes", "velocidade", "pasta_saida"}
   {"acao": "mp3", "audio"}            write a small .mp3 next to a .wav
 
-"segmentos" are the paragraphs, each with the silence that follows it ("pausa").
+"segmentos" are the parts to speak, each with the silence that follows it ("pausa").
 """
 from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 import traceback
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -30,9 +33,10 @@ import numpy as np
 PACE = 0.98                       # the model's speed for our 1.0, as approved in the listening test
 SLOWEST, FASTEST = 0.7, 2.0       # what the model accepts
 STEPS = 10                        # more steps give a finer sound and take longer
-SEED = 0                          # the model starts from noise; the same noise gives the same audio
+SEED = 1                          # see same_noise(); of the ones tried, the liveliest melody
+AT_ONCE = 5                       # parts spoken at the same time
 LEAD_IN_S, TAIL_S = 0.15, 0.35
-KEEP_BEFORE, KEEP_AFTER = 0.03, 0.10          # silence left around a paragraph
+KEEP_BEFORE, KEEP_AFTER = 0.03, 0.10          # silence left around each part
 QUIET_DB = -32.0                  # this far below the usual loudness of the voice counts as a pause
 SHORTEST_PAUSE, LONGEST_PAUSE = 0.12, 0.40    # shorter ones are part of a word; none stays longer
 SPEECH_DB = -20.0                 # every voice is brought to this average loudness
@@ -106,7 +110,7 @@ def find_quiet(samples, sample_rate: int):
 
 
 def trim(audio, sample_rate: int):
-    """Cut the silence the model leaves around a paragraph, so the pause there is the one we chose."""
+    """Cut the silence the model leaves around a part, so the pause there is the one we chose."""
     samples = np.asarray(audio, dtype=np.float32).reshape(-1)
     quiet, frame = find_quiet(samples, sample_rate)
     voiced = np.nonzero(~quiet)[0]
@@ -162,6 +166,19 @@ def level(audio):
     return samples * min(gain, 0.89 / peak)
 
 
+def same_noise(core) -> None:
+    """The model turns random noise into speech. Always starting from the same noise makes the
+    same text sound the same every time, in whatever order the parts are spoken."""
+    draw, lock = core.sample_noisy_latent, threading.Lock()
+
+    def sample(duration):
+        with lock:
+            np.random.seed(SEED)
+            return draw(duration)
+
+    core.sample_noisy_latent = sample
+
+
 class Voice:
     def __init__(self, folder: Path):
         try:
@@ -173,10 +190,11 @@ class Voice:
             raise EngineError("a voz não foi baixada", "Rode /explica-audio setup.")
         log("Carregando a voz...")
         self.model = TTS(model_dir=folder, auto_download=False)
+        same_noise(self.model.model)
         self.sample_rate = int(self.model.sample_rate)
 
     def say(self, text: str, language: str, voice: str, speed: float):
-        """One paragraph, without the silence around it and with shorter pauses."""
+        """One part, without the silence around it and with shorter pauses."""
         _, unknown = self.model.model.text_processor.validate_text(text)
         text = " ".join("".join(c for c in text if c not in unknown).split())
         if not any(c.isalnum() for c in text):
@@ -188,22 +206,21 @@ class Voice:
 
 
 def speak(engine, segments: list[dict], language: str, voice: str, speed: float):
-    """Each paragraph in one go, then the pause chosen for it."""
-    rate, parts = engine.sample_rate, []
-    for index, segment in enumerate(segments, 1):
-        text = str(segment.get("texto") or "").strip()
-        if not text:
-            continue
-        parts += [engine.say(text, language, voice, speed), silence(float(segment.get("pausa") or 0), rate)]
-        log(f"  parte {index} de {len(segments)}")
-    if not parts:
+    """Speak the parts at the same time, then join them in order with the pause chosen for each."""
+    rate = engine.sample_rate
+    segments = [s for s in segments if str(s.get("texto") or "").strip()]
+    if not segments:
         raise EngineError("não havia texto para falar")
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        spoken = list(pool.map(lambda s: engine.say(str(s["texto"]), language, voice, speed), segments))
+    parts = []
+    for audio, segment in zip(spoken, segments):
+        parts += [audio, silence(float(segment.get("pausa") or 0), rate)]
     return np.concatenate([silence(LEAD_IN_S, rate), level(np.concatenate(parts)), silence(TAIL_S, rate)])
 
 
 def synthesize(request: dict) -> dict:
     engine, started = Voice(Path(request["pasta"])), time.time()
-    np.random.seed(SEED)
     audio = speak(engine, request["segmentos"], request["idioma"], request["voz"], float(request["velocidade"]))
     duration = write_wav(Path(request["saida"]), audio, engine.sample_rate)
     return {"voz": request["voz"], "duracao_s": round(duration, 2), "segundos_gerando": round(time.time() - started, 2)}
@@ -212,7 +229,6 @@ def synthesize(request: dict) -> dict:
 def sample_voices(request: dict) -> dict:
     """The same text in each voice, each one introduced by its name."""
     engine, samples = Voice(Path(request["pasta"])), []
-    np.random.seed(SEED)
     for voice in request["vozes"]:
         segments = [{"texto": voice["intro"], "pausa": 0.25}, *request["segmentos"]]
         audio = speak(engine, segments, request["idioma"], voice["nome"], float(request["velocidade"]))

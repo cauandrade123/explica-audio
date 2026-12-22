@@ -55,7 +55,7 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 SCRIPTS_DIR = Path(__file__).resolve().parent
 ENGINE_SCRIPT = SCRIPTS_DIR / "motor_tts.py"
 LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"
@@ -96,7 +96,8 @@ DEFAULT_VOICE = "F2"                             # the most natural one in our l
 DEFAULTS = {"velocidade": 1.0, "voz": DEFAULT_VOICE}
 SLOWEST, FASTEST = 0.7, 2.0                      # what the voice accepts
 AUDIO_DAYS = 7                                   # older recordings are deleted
-PAUSE_PARAGRAPH = 0.42                           # seconds at speed 1.0; slower speech pauses longer
+PART_CHARS = 300                                 # the voice speaks up to this much in one go
+PAUSE_SENTENCE, PAUSE_PARAGRAPH = 0.27, 0.42     # seconds at speed 1.0; slower speech pauses longer
 PLAYER_NAME = "explica-audio-player"
 PLAYER_SCRIPT = SCRIPTS_DIR / "player_mcp.py"
 
@@ -343,7 +344,7 @@ def write_tone(path: Path, seconds: float, rate: int = 24000) -> None:
 
 
 def write_fake_speech(path: Path, segments: list[dict], speed: float, rate: int = 24000) -> None:
-    """One tone per paragraph, with the same pauses real speech would get."""
+    """One tone per part, with the same pauses real speech would get."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as out:
         out.setnchannels(1)
@@ -457,12 +458,35 @@ def speech_text(text: str, language: str) -> tuple[str, int]:
     return spoken, secrets
 
 
+def split_paragraph(text: str) -> list[str]:
+    """Whole sentences, in parts of a similar size of up to PART_CHARS. Bigger parts sound more
+    natural than single sentences, and parts are spoken at the same time."""
+    sentences = re.split(r"(?<=[.!?…])\s+", text)
+    parts = [text]
+    for count in range(min(-(-len(text) // PART_CHARS), len(sentences)), len(sentences) + 1):
+        groups, position = [[] for _ in range(count)], 0
+        for sentence in sentences:
+            middle = position + len(sentence) / 2
+            groups[min(count - 1, int(middle * count / len(text)))].append(sentence)
+            position += len(sentence) + 1
+        parts = [" ".join(group) for group in groups if group]
+        if max(map(len, parts)) <= PART_CHARS:
+            break
+    return parts
+
+
 def speech_segments(text: str, speed: float = 1.0) -> list[dict]:
-    """The spoken text in paragraphs, each with the silence that follows it. A paragraph is
-    spoken in one go: cut into sentences, the same voice sounds robotic."""
-    paragraphs = [p.strip() for p in text.split("\n") if p.strip()]
-    pause = round(PAUSE_PARAGRAPH / max(0.5, float(speed or 1.0)), 3)
-    return [{"texto": p, "pausa": pause if i < len(paragraphs) else 0.0} for i, p in enumerate(paragraphs, 1)]
+    """The spoken text in parts, each with the silence that follows it."""
+    segments = []
+    for paragraph in (p.strip() for p in text.split("\n")):
+        if paragraph:
+            segments += [{"texto": part, "pausa": PAUSE_SENTENCE} for part in split_paragraph(paragraph)]
+            segments[-1]["pausa"] = PAUSE_PARAGRAPH
+    for segment in segments:
+        segment["pausa"] = round(segment["pausa"] / max(0.5, float(speed or 1.0)), 3)
+    if segments:
+        segments[-1]["pausa"] = 0.0
+    return segments
 
 
 def slugify(text: str) -> str:

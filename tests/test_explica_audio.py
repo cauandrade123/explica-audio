@@ -286,6 +286,23 @@ class PacingTest(unittest.TestCase):
             "Por que isso importa? Porque a senha é comparada com o hash.", "Cuidado com a expiração."])
         self.assertEqual([s["pausa"] for s in segments], [ea.PAUSE_PARAGRAPH, ea.PAUSE_PARAGRAPH, 0.0])
 
+    def test_a_long_paragraph_is_split_between_sentences_into_similar_parts(self):
+        sentences = [f"Esta é a frase número {n}, que tem um tamanho parecido com o das outras." for n in range(9)]
+        segments = ea.speech_segments(" ".join(sentences) + "\nFim.", 1.0)
+        parts, last = [s["texto"] for s in segments[:-1]], segments[-1]
+        self.assertEqual(" ".join(parts), " ".join(sentences))
+        self.assertGreater(len(parts), 1)
+        self.assertLessEqual(max(map(len, parts)), ea.PART_CHARS)
+        self.assertGreater(min(map(len, parts)), max(map(len, parts)) / 2)
+        self.assertTrue(all(p.endswith(".") for p in parts))
+        self.assertEqual([s["pausa"] for s in segments],
+                         [ea.PAUSE_SENTENCE] * (len(parts) - 1) + [ea.PAUSE_PARAGRAPH, 0.0])
+        self.assertEqual(last["texto"], "Fim.")
+
+    def test_one_endless_sentence_stays_whole(self):
+        endless = "uma palavra depois da outra " * 40 + "e acabou."
+        self.assertEqual([s["texto"] for s in ea.speech_segments(endless, 1.0)], [endless])
+
     def test_slower_speech_gets_longer_pauses(self):
         fast, slow = (ea.speech_segments("Uma parte aqui.\nOutra parte ali.", v)[0]["pausa"] for v in (1.0, 0.85))
         self.assertGreater(slow, fast)
@@ -379,7 +396,7 @@ class PackagingTest(unittest.TestCase):
         for name in ("player_mcp.py", "player.html"):
             text = SCRIPT.with_name(name).read_text(encoding="utf-8")
             self.assertIn(f'"{ea.VERSION}"', text, name)
-        self.assertEqual(found, {"0.4.0"})
+        self.assertEqual(found, {"0.4.1"})
 
     def test_docs_do_not_mention_what_was_removed(self):
         files = [ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "THIRD_PARTY_NOTICES.md", ROOT / "hooks" / "hooks.json",

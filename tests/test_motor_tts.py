@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import importlib.util
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -142,7 +144,7 @@ class SpeakTest(unittest.TestCase):
     def test_paragraphs_go_whole_and_keep_their_pause(self):
         voice = self.Echo(0.5)
         audio = mt.speak(voice, [{"texto": "Um. Dois.", "pausa": 0.5}, {"texto": "Três.", "pausa": 0}], "pt", "F2", 1.0)
-        self.assertEqual(voice.said, ["Um. Dois.", "Três."])
+        self.assertEqual(sorted(voice.said), ["Três.", "Um. Dois."])
         self.assertAlmostEqual(pauses(audio)[0], 0.5, delta=0.03)
         self.assertAlmostEqual(audio.size / RATE, mt.LEAD_IN_S + 2.5 + mt.TAIL_S, delta=0.03)
 
@@ -156,19 +158,30 @@ class SpeakTest(unittest.TestCase):
         with self.assertRaises(mt.EngineError):
             mt.speak(self.Echo(0.5), [{"texto": "  ", "pausa": 0}], "pt", "F2", 1.0)
 
-    def test_the_same_text_gives_the_same_audio(self):
-        class Noisy(self.Echo):
-            def say(self, *_args):
-                return hum(1.0) + np.random.randn(RATE).astype(np.float32) * 0.01
+    def test_parts_are_spoken_at_the_same_time_and_joined_in_order(self):
+        together = threading.Barrier(3)
 
-        request = {"pasta": "x", "segmentos": [{"texto": "Oi.", "pausa": 0}], "idioma": "pt", "voz": "F2",
-                   "velocidade": 1.0}
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(mt, "Voice", lambda folder: Noisy(0.5)):
-            takes = []
-            for name in ("a.wav", "b.wav"):
-                mt.synthesize({**request, "saida": str(Path(tmp) / name)})
-                takes.append((Path(tmp) / name).read_bytes())
-        self.assertEqual(takes[0], takes[1])
+        class Slow(self.Echo):
+            def say(self, text, *_args):
+                together.wait(timeout=5)             # breaks unless the three are here at once
+                time.sleep(0.1 if text == "Um." else 0)
+                return hum({"Um.": 0.3, "Dois.": 0.6, "Três.": 0.9}[text])
+
+        segments = [{"texto": t, "pausa": 0.5} for t in ("Um.", "Dois.", "Três.")]
+        audio = mt.speak(Slow(0.5), segments, "pt", "F2", 1.0)
+        starts = [round(mt.LEAD_IN_S + x, 1) for x in (0, 0.3 + 0.5, 0.3 + 0.5 + 0.6 + 0.5)]
+        for start, length in zip(starts, (0.3, 0.6, 0.9)):
+            spoken = audio[int((start + 0.05) * RATE):int((start + length - 0.05) * RATE)]
+            self.assertGreater(float(np.sqrt((spoken ** 2).mean())), 0.05)
+        self.assertEqual(len(pauses(audio)), 2)
+
+    def test_the_same_text_starts_from_the_same_noise(self):
+        core = mock.Mock()
+        core.sample_noisy_latent = lambda duration: np.random.randn(duration)
+        mt.same_noise(core)
+        first = core.sample_noisy_latent(5)
+        np.random.randn(3)                          # another part was drawn in between
+        self.assertTrue(np.array_equal(core.sample_noisy_latent(5), first))
 
     def test_one_sample_per_voice(self):
         request = {"pasta": "x", "segmentos": [{"texto": "Oi.", "pausa": 0}], "idioma": "pt", "velocidade": 1.0,
@@ -178,7 +191,7 @@ class SpeakTest(unittest.TestCase):
             samples = mt.sample_voices({**request, "pasta_saida": tmp})["amostras"]
             self.assertTrue(all(Path(s["arquivo"]).is_file() for s in samples))
         self.assertEqual([s["nome"] for s in samples], ["F1", "M1"])
-        self.assertEqual(voice.said, ["Voz um.", "Oi.", "Voz dois.", "Oi."])
+        self.assertEqual(sorted(voice.said), ["Oi.", "Oi.", "Voz dois.", "Voz um."])
 
 
 if __name__ == "__main__":
