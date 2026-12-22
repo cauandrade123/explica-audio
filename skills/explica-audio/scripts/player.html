@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explica Áudio</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body {
+    font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    font-size: var(--font-text-sm-size, 14px);
+    line-height: var(--font-text-sm-line-height, 1.4);
+    color: var(--color-text-primary, CanvasText);
+  }
+  .player { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+  .top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .title {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: var(--font-weight-semibold, 600);
+  }
+  .brand { flex: none; color: var(--color-text-secondary, GrayText); font-size: var(--font-text-xs-size, 12px); }
+  .controls { display: flex; align-items: center; gap: 10px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .play {
+    flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--color-background-inverse, CanvasText); color: var(--color-text-inverse, Canvas);
+  }
+  .play svg { width: 16px; height: 16px; fill: currentColor; }
+  .play:disabled { opacity: 0.4; cursor: default; }
+  .play.attention { box-shadow: 0 0 0 3px var(--color-ring-primary, Highlight); }
+  .seek { flex: 1; min-width: 60px; margin: 0; accent-color: var(--color-text-primary, CanvasText); }
+  .time {
+    flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary, GrayText); font-size: var(--font-text-xs-size, 12px);
+  }
+  .speed {
+    flex: none; min-width: 44px; padding: 2px 8px; background: transparent;
+    border: 1px solid var(--color-border-secondary, GrayText); border-radius: var(--border-radius-sm, 6px);
+    font-size: var(--font-text-xs-size, 12px); font-variant-numeric: tabular-nums;
+  }
+  .speed[hidden] { display: none; }
+  .status { min-height: 1.2em; color: var(--color-text-secondary, GrayText); font-size: var(--font-text-xs-size, 12px); }
+  .status.error { color: var(--color-text-danger, #c62828); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--color-ring-primary, Highlight); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main class="player" aria-label="Player do Explica Áudio">
+  <div class="top">
+    <span class="title" id="title">Explica Áudio</span>
+    <span class="brand">voz local</span>
+  </div>
+  <div class="controls">
+    <button class="play" id="play" type="button" aria-label="Tocar" disabled>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path id="icon" d="M4 2.5v11l9-5.5z"/></svg>
+    </button>
+    <input class="seek" id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Posição do áudio" disabled>
+    <span class="time" id="time">0:00 / 0:00</span>
+    <button class="speed" id="speed" type="button" aria-label="Velocidade: 1×" hidden>1×</button>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite">Carregando…</div>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var PROTOCOL_VERSION = "2026-01-26";
+  var PLAY_ICON = "M4 2.5v11l9-5.5z";
+  var PAUSE_ICON = "M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z";
+  var SPEEDS = [1, 1.15, 1.3, 0.85];
+
+  function byId(id) { return document.getElementById(id); }
+  var ui = { title: byId("title"), play: byId("play"), icon: byId("icon"), seek: byId("seek"),
+             time: byId("time"), speed: byId("speed"), status: byId("status") };
+  var pending = {};
+  var nextId = 1;
+  var backend = null;
+  var started = false;
+  var toolArguments = null;
+  var dragging = false;
+
+  // ---- JSON-RPC over postMessage (MCP Apps) ----------------------------------------------
+  function send(message) { window.parent.postMessage(message, "*"); }
+
+  function request(method, params, timeoutMs) {
+    var id = nextId++;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        delete pending[id];
+        reject(new Error("sem resposta para " + method));
+      }, timeoutMs || 30000);
+      pending[id] = {
+        resolve: function (value) { clearTimeout(timer); resolve(value); },
+        reject: function (error) { clearTimeout(timer); reject(error); }
+      };
+      send({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  function notify(method, params) {
+    var message = { jsonrpc: "2.0", method: method };
+    if (params) { message.params = params; }
+    send(message);
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) { return; }
+    var message = event.data;
+    if (!message || message.jsonrpc !== "2.0") { return; }
+    if (message.method === undefined && message.id !== undefined) {
+      var waiting = pending[message.id];
+      if (!waiting) { return; }
+      delete pending[message.id];
+      if (message.error) { waiting.reject(new Error(message.error.message || "erro do host")); }
+      else { waiting.resolve(message.result); }
+      return;
+    }
+    if (message.id !== undefined) {
+      if (message.method === "ui/resource-teardown") {
+        if (backend) { backend.pause(); }
+        send({ jsonrpc: "2.0", id: message.id, result: {} });
+      } else if (message.method === "ping") {
+        send({ jsonrpc: "2.0", id: message.id, result: {} });
+      } else {
+        send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "método não suportado" } });
+      }
+      return;
+    }
+    var params = message.params || {};
+    if (message.method === "ui/notifications/tool-input") { toolArguments = params.arguments || null; }
+    else if (message.method === "ui/notifications/tool-result") { onToolResult(params); }
+    else if (message.method === "ui/notifications/host-context-changed") { applyContext(params); }
+    else if (message.method === "ui/notifications/tool-cancelled") { setStatus("Cancelado.", true); }
+  });
+
+  function applyContext(context) {
+    if (!context) { return; }
+    var variables = context.styles && context.styles.variables;
+    if (variables) {
+      Object.keys(variables).forEach(function (name) {
+        if (name.indexOf("--") === 0 && variables[name]) {
+          document.documentElement.style.setProperty(name, variables[name]);
+        }
+      });
+    }
+    if (context.theme === "light" || context.theme === "dark") {
+      document.documentElement.style.colorScheme = context.theme;
+    }
+  }
+
+  var lastSize = "";
+  function reportSize() {
+    var height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    var width = Math.ceil(document.documentElement.getBoundingClientRect().width);
+    var key = width + "x" + height;
+    if (key !== lastSize) {
+      lastSize = key;
+      notify("ui/notifications/size-changed", { width: width, height: height });
+    }
+  }
+
+  // ---- loading the audio -------------------------------------------------------------------
+  function setStatus(text, isError) {
+    ui.status.textContent = text || "";
+    ui.status.className = "status" + (isError ? " error" : "");
+  }
+
+  function format(seconds) {
+    if (!isFinite(seconds) || seconds < 0) { seconds = 0; }
+    var total = Math.floor(seconds + 0.5);
+    var rest = total % 60;
+    return Math.floor(total / 60) + ":" + (rest < 10 ? "0" : "") + rest;
+  }
+
+  function onToolResult(result) {
+    if (started) { return; }
+    var info = result.structuredContent || {};
+    var textBlock = (result.content || []).filter(function (c) { return c && c.type === "text"; })[0];
+    if (result.isError) {
+      setStatus(textBlock ? textBlock.text : "Não deu para abrir este áudio.", true);
+      return;
+    }
+    if (!info.id) { setStatus("O áudio não foi informado.", true); return; }
+    started = true;
+    ui.title.textContent = info.legenda || info.titulo || info.id;
+    load(info, info.id).catch(function (error) {
+      document.documentElement.dataset.estado = "erro";
+      setStatus("Não consegui carregar o áudio aqui (" + error.message + "). Para ouvir no alto-falante: /explica-audio repetir --tocar", true);
+    });
+  }
+
+  function base64ToBytes(text) {
+    if (typeof Uint8Array.fromBase64 === "function") { return Uint8Array.fromBase64(text); }
+    var binary = atob(text);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
+    return bytes;
+  }
+
+  // Three ways to the same audio (see player_mcp.py): hosts differ in which one they pass on.
+  function fromMeta(content) { return (content && content._meta && content._meta["explica-audio"]) || {}; }
+  function firstContent(answer) { return (answer && answer.contents && answer.contents[0]) || {}; }
+
+  var readers = [
+    ["áudio", function () {
+      return request("resources/read", { uri: "ui://explica-audio/audio-atual" }, 15000).then(function (answer) {
+        var content = firstContent(answer), meta = fromMeta(content);
+        return { id: meta.id, mime: meta.mime || content.mimeType, data: content.blob || content.text };
+      });
+    }],
+    ["página", function () {
+      return request("resources/read", { uri: "ui://explica-audio/player.html" }, 15000).then(function (answer) {
+        var meta = fromMeta(firstContent(answer));
+        return { id: meta.id, mime: meta.mime, data: meta.dados };
+      });
+    }],
+    ["ferramenta", function (id) {
+      function part(index) {
+        return request("tools/call", { name: "ler_trecho_audio", arguments: { audio: id + ".wav", parte: index } }, 15000)
+          .then(function (answer) {
+            var part = answer && answer.structuredContent;
+            if (!answer || answer.isError || !part || !part.dados) {
+              throw new Error((answer && answer.content && answer.content[0] && answer.content[0].text) || "vazio");
+            }
+            return part;
+          });
+      }
+      return part(0).then(function (first) {
+        // Every part but the last has a multiple of 3 bytes, so the base64 texts join cleanly.
+        var texts = [first.dados], chain = Promise.resolve();
+        for (var i = 1; i < first.partes; i++) {
+          (function (index) {
+            chain = chain.then(function () { return part(index); }).then(function (next) { texts.push(next.dados); });
+          })(i);
+        }
+        return chain.then(function () { return { id: first.id, mime: first.mime, data: texts.join("") }; });
+      });
+    }]
+  ];
+
+  function fetchAudio(id) {
+    var failures = [];
+    function attempt(position) {
+      if (position >= readers.length) { return Promise.reject(new Error(failures.join("; "))); }
+      return readers[position][1](id).then(function (audio) {
+        if (!audio.data) { throw new Error("vazio"); }
+        if (audio.id && audio.id !== id) { throw new Error("o servidor já está em outro áudio"); }
+        document.documentElement.dataset.caminho = readers[position][0];
+        return audio;
+      }).catch(function (error) {
+        failures.push(readers[position][0] + ": " + error.message);
+        return attempt(position + 1);
+      });
+    }
+    return attempt(0);
+  }
+
+  function load(info, id) {
+    setStatus("Carregando o áudio…");
+    return fetchAudio(id).then(function (audio) {
+      return htmlAudio(audio).catch(function () { return webAudio(audio); });
+    }).then(function (ready) {
+      backend = ready;
+      document.documentElement.dataset.motor = ready.kind;
+      document.documentElement.dataset.estado = "pronto";
+      ui.play.disabled = false;
+      ui.seek.disabled = false;
+      ui.seek.max = String(backend.duration());
+      ui.speed.hidden = !backend.canChangeSpeed;
+      updateTime();
+      var autoplay = info.tocar_sozinho !== false && !(toolArguments && toolArguments.tocar_sozinho === false);
+      if (!autoplay) { setStatus("Pronto para tocar."); return; }
+      return backend.play().then(function () { setStatus(""); }, function () {
+        ui.play.classList.add("attention");
+        setStatus("Toque no play para ouvir.");
+      });
+    });
+  }
+
+  // Native <audio>: seeking and speed changes that keep the pitch.
+  function htmlAudio(audio) {
+    return new Promise(function (resolve, reject) {
+      var element = new Audio();
+      var settled = false;
+      var timer = setTimeout(function () { finish(new Error("o navegador não abriu o áudio")); }, 5000);
+      function finish(error) {
+        if (settled) { return; }
+        settled = true;
+        clearTimeout(timer);
+        if (error) { element.removeAttribute("src"); reject(error); return; }
+        resolve({
+          kind: "html",
+          canChangeSpeed: true,
+          play: function () { return element.play(); },
+          pause: function () { element.pause(); },
+          playing: function () { return !element.paused && !element.ended; },
+          time: function () { return element.currentTime; },
+          duration: function () { return element.duration; },
+          seek: function (seconds) { element.currentTime = seconds; },
+          setSpeed: function (rate) { element.playbackRate = rate; }
+        });
+      }
+      element.preload = "auto";
+      element.addEventListener("loadedmetadata", function () { finish(null); });
+      element.addEventListener("error", function () { finish(new Error("formato ou permissão")); });
+      element.addEventListener("timeupdate", updateTime);
+      element.addEventListener("play", updateButton);
+      element.addEventListener("pause", updateButton);
+      element.addEventListener("ended", function () { updateButton(); updateTime(); });
+      element.src = "data:" + audio.mime + ";base64," + audio.data;
+    });
+  }
+
+  // Web Audio fallback, for hosts whose security policy blocks data: media.
+  function webAudio(audio) {
+    var Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) { return Promise.reject(new Error("sem Web Audio")); }
+    var context = new Context();
+    return context.decodeAudioData(base64ToBytes(audio.data).buffer).then(function (buffer) {
+      return bufferPlayer(context, buffer);
+    });
+  }
+
+  function bufferPlayer(context, buffer) {
+    var source = null, offset = 0, startedAt = 0, isPlaying = false, timer = null;
+    function current() { return isPlaying ? Math.min(buffer.duration, context.currentTime - startedAt) : offset; }
+    function stopSource() {
+      if (source) { source.onended = null; try { source.stop(); } catch (e) { /* already stopped */ } source = null; }
+      clearInterval(timer);
+    }
+    var player = {
+      kind: "webaudio",
+      canChangeSpeed: false,
+      play: function () {
+        return context.resume().then(function () {
+          if (context.state !== "running") { throw new Error("bloqueado até um toque"); }
+          if (offset >= buffer.duration - 0.05) { offset = 0; }
+          stopSource();
+          source = context.createBufferSource();
+          source.buffer = buffer;
+          source.connect(context.destination);
+          source.onended = function () { isPlaying = false; offset = 0; source = null; clearInterval(timer); updateButton(); updateTime(); };
+          startedAt = context.currentTime - offset;
+          source.start(0, offset);
+          isPlaying = true;
+          timer = setInterval(updateTime, 250);
+          updateButton();
+        });
+      },
+      pause: function () {
+        if (!isPlaying) { return; }
+        offset = current();
+        isPlaying = false;
+        stopSource();
+        updateButton();
+      },
+      playing: function () { return isPlaying; },
+      time: current,
+      duration: function () { return buffer.duration; },
+      seek: function (seconds) {
+        var wasPlaying = isPlaying;
+        if (wasPlaying) { isPlaying = false; stopSource(); }
+        offset = Math.max(0, Math.min(seconds, buffer.duration));
+        if (wasPlaying) { player.play(); } else { updateTime(); }
+      },
+      setSpeed: function () {}
+    };
+    return player;
+  }
+
+  // ---- controls ------------------------------------------------------------------------------
+  function updateButton() {
+    var playing = backend && backend.playing();
+    ui.icon.setAttribute("d", playing ? PAUSE_ICON : PLAY_ICON);
+    ui.play.setAttribute("aria-label", playing ? "Pausar" : "Tocar");
+    if (playing) { ui.play.classList.remove("attention"); setStatus(""); }
+  }
+
+  function updateTime() {
+    if (!backend) { return; }
+    var now = backend.time(), total = backend.duration();
+    if (!dragging) { ui.seek.value = String(now); }
+    ui.time.textContent = format(now) + " / " + format(total);
+  }
+
+  ui.play.addEventListener("click", function () {
+    if (!backend) { return; }
+    if (backend.playing()) { backend.pause(); }
+    else {
+      backend.play().catch(function (error) { setStatus("Não deu para tocar: " + error.message, true); });
+    }
+  });
+  ui.seek.addEventListener("input", function () {
+    dragging = true;
+    ui.time.textContent = format(Number(ui.seek.value)) + " / " + format(backend ? backend.duration() : 0);
+  });
+  ui.seek.addEventListener("change", function () {
+    dragging = false;
+    if (backend) { backend.seek(Number(ui.seek.value)); }
+  });
+  ui.speed.addEventListener("click", function () {
+    var index = (SPEEDS.indexOf(Number(ui.speed.dataset.rate || 1)) + 1) % SPEEDS.length;
+    var rate = SPEEDS[index];
+    ui.speed.dataset.rate = String(rate);
+    ui.speed.textContent = String(rate).replace(".", ",") + "×";
+    ui.speed.setAttribute("aria-label", "Velocidade: " + ui.speed.textContent);
+    if (backend) { backend.setSpeed(rate); }
+  });
+
+  // ---- start ---------------------------------------------------------------------------------
+  if (window.ResizeObserver) { new ResizeObserver(reportSize).observe(document.documentElement); }
+  request("ui/initialize", {
+    appInfo: { name: "explica-audio-player", version: "0.3.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+    protocolVersion: PROTOCOL_VERSION
+  }, 10000).then(function (result) {
+    applyContext(result && result.hostContext);
+  }, function () { /* older hosts may not answer; carry on */ }).then(function () {
+    notify("ui/notifications/initialized");
+    reportSize();
+  });
+})();
+</script>
+</body>
+</html>

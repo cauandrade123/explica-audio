@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  testes:
+    name: Testes (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Testes do script e do servidor do player (motor falso, sem rede)
+        run: uv run --python 3.12 --with numpy python -m unittest discover -s tests -v
+      - name: Player no Chrome sem janela (só no Linux, usa o Chrome do runner)
+        if: runner.os == 'Linux'
+        run: uv run --python 3.12 --with playwright python -m unittest tests.test_player -v
+
+  # Installs the real voice engine and speaks one sentence on each system.
+  # Informational: it never blocks a release (the model download depends on Hugging Face).
+  voz:
+    name: Voz de verdade (${{ matrix.os }})
+    needs: testes
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      EXPLICA_AUDIO_HOME: ${{ runner.temp }}/explica-audio
+      EXPLICA_AUDIO_SEM_TOCAR: "1"
+      EXPLICA_AUDIO_MODO: card
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Setup (instala o motor e baixa a voz; mostra tempos e espaço em disco)
+        shell: bash
+        run: uv run --script skills/explica-audio/scripts/explica_audio.py setup --sem-audio | tee setup.json
+      - name: Narração de teste em português
+        shell: bash
+        run: |
+          echo '{"titulo":"Teste de CI","idioma":"pt","narracao":"Este é um teste automático da Explica Áudio. O middleware valida o token e salva a sessão no banco.","roteiro":[{"arquivo":"README.md","linha":1,"nota":"título do projeto"}]}' \
+            | uv run --script skills/explica-audio/scripts/explica_audio.py narrar --sem-tocar | tee resultado.json
+          uv run --python 3.12 python -c "import json,sys; r=json.load(open('resultado.json',encoding='utf-8')); print(r.get('legenda'), r.get('erro','')); sys.exit(0 if r['ok'] and r['duracao_s']>2 else 1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audio-${{ matrix.os }}
+          path: ${{ runner.temp }}/explica-audio/audios/
+          if-no-files-found: ignore

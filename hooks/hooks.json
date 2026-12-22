@@ -1,0 +1,18 @@
+{
+  "description": "Explica Áudio: installs the voice in the background once, so the first /explica-audio doesn't wait. Set EXPLICA_AUDIO_SEM_PREPARO=1 to turn it off.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet --script \"${CLAUDE_PLUGIN_ROOT}/skills/explica-audio/scripts/explica_audio.py\" preparar",
+            "async": true,
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
