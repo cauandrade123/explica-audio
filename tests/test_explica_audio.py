@@ -384,7 +384,7 @@ class PackagingTest(unittest.TestCase):
         for name in ("player_mcp.py", "player.html"):
             text = SCRIPT.with_name(name).read_text(encoding="utf-8")
             self.assertIn(f'"{ea.VERSION}"', text, name)
-        self.assertEqual(found, {"0.3.0"})
+        self.assertEqual(found, {"0.3.1"})
 
     def test_docs_do_not_mention_what_was_removed(self):
         files = [ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "hooks" / "hooks.json",

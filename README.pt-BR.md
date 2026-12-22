@@ -77,7 +77,7 @@ A detecção é automática. Para mudar na mão, use a variável de ambiente `EX
 2. Um subagente Sonnet lê só o código necessário e escreve uma narração de 1 minuto para ser ouvida: o que é, o caminho dos dados e o cuidado principal. Junto vêm os marcos `arquivo:linha` e as partes que dá para aprofundar.
 3. O `explica_audio.py` tira código, links e qualquer coisa parecida com segredo, ajusta a pronúncia do jargão e roda o modelo de voz na sua CPU.
 4. Cada marco é conferido nos seus arquivos, e os que não batem são descartados.
-5. Cada parágrafo é falado de uma vez, para a entonação sair natural, com um respiro entre as frases.
+5. Cada parágrafo é falado de uma vez, para a entonação sair natural. A voz pausa nas vírgulas, respira entre as frases, e o excesso de chiado é retirado.
 6. Você recebe o player na conversa ou o som nos alto-falantes, com os marcos na tela.
 
 ## Privacidade e segurança

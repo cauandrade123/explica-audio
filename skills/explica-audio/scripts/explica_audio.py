@@ -55,7 +55,7 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 SCRIPTS_DIR = Path(__file__).resolve().parent
 ENGINE_SCRIPT = SCRIPTS_DIR / "motor_tts.py"
 LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"

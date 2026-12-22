@@ -11,7 +11,8 @@ Engines (both run on the CPU, with ONNX Runtime, and need no PyTorch):
 
 The text arrives in paragraphs ("segmentos"), each with the pause that follows it. A whole
 paragraph is spoken at once, because a voice that gets one sentence at a time sounds flat.
-What the model leaves out is the breath between sentences, so that is added afterwards.
+What the model leaves out is added: a pause at the commas, a breath between the sentences.
+What it adds is taken out: the hiss of its breath over the vowels.
 
 Requests:
   {"acao": "sintetizar", "motor", "segmentos", "idioma", "voz", "velocidade", "saida",
@@ -42,6 +43,15 @@ TAIL_S = 0.35
 # The silence between two sentences, in seconds at speed 1.0. Left alone, the model stops for
 # 0.04 to 0.24 s, which sounds rushed.
 BREATH = 0.35
+# Commas last this many times longer. Left alone, the model runs through most of them.
+COMMA_STRETCH = 4.0
+# The default voice is a little flat. Moving its intonation away from the flattest voice of the
+# same pitch gives it the melody of the sample that sounded most natural in the listening test.
+MELODY = {"beatriz": ("iris", 0.25)}
+# What people hear as hiss is breath above 4 kHz over the vowels. These are the levels of the
+# voices that sounded clean in the listening test, in dB against the rest of the vowel.
+CLEAN_VOWEL = ((4000, 6000, -36.0), (6000, 8000, -40.0), (8000, 12001, -41.0))
+MAX_SOFTEN_DB = 13.0
 QUIET_DB = -32.0                  # below the loudest moment by this much counts as a pause
 SPEECH_DB = -20.0                 # every voice is brought to this average loudness
 
@@ -140,8 +150,13 @@ def loudness_10ms(samples, sample_rate: int):
     return np.sqrt((samples[:usable].reshape(-1, frame) ** 2).mean(axis=1)), frame
 
 
+def breath_after(words: int, breath: float) -> float:
+    """A long sentence is followed by a longer breath, as people do."""
+    return breath * (0.85 + 0.03 * min(words, 12))
+
+
 def add_breaths(audio, durations, symbols: list[str], sample_rate: int, breath: float):
-    """Lengthen the stops between the sentences of one take up to `breath` seconds.
+    """Lengthen the stops between the sentences of one take, up to a breath each.
 
     durations: how many frames each token lasted, as the model reports it
     symbols:   the character of each token ("" for the padding ones)
@@ -157,10 +172,12 @@ def add_breaths(audio, durations, symbols: list[str], sample_rate: int, breath: 
         return samples
     quiet = loudness.max() * 10 ** (QUIET_DB / 20)
     last_spoken = max((i for i, c in enumerate(symbols) if c.isalpha()), default=-1)
-    parts, previous = [], 0
+    parts, previous, words = [], 0, 1
     for index, symbol in enumerate(symbols):
+        words += symbol == " "
         if symbol not in (".", "?", "!", "…") or index > last_spoken:
             continue
+        wanted, words = breath_after(words, breath), 0
         after = min(index + 1, len(symbols) - 1)
         first = max(0, int(starts[index]) // frame - 6)
         last = min(loudness.size, int(ends[after]) // frame + 6)
@@ -175,7 +192,7 @@ def add_breaths(audio, durations, symbols: list[str], sample_rate: int, breath: 
             while high < loudness.size - 1 and loudness[high + 1] < quiet:
                 high += 1
             stop = (high - low + 1) * frame / sample_rate
-        missing = breath * (1.15 if symbol == "?" else 1.0) - stop
+        missing = wanted * (1.15 if symbol == "?" else 1.0) - stop
         cut = (low + high + 1) // 2 * frame
         if missing > 0.02 and cut > previous:
             parts += [fade_edges(samples[previous:cut], sample_rate), silence(missing, sample_rate)]
@@ -193,6 +210,61 @@ def fade_edges(samples, sample_rate: int, seconds: float = 0.005):
         faded[:n] *= ramp
         faded[-n:] *= ramp[::-1]
     return faded
+
+
+def soften_hiss(audio, sample_rate: int):
+    """Take the breath noise out of the vowels and the whistle out of the "s".
+
+    Only sound above 3.4 kHz changes, so the voice stays the same person. Each voice is measured
+    first and only the excess goes away: a voice that is already clean comes back untouched.
+    Consonants ("s", "f", "t") are told from vowels by how little voice there is below 900 Hz."""
+    samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    size, hop = 512, 128
+    if samples.size < sample_rate // 2 or not samples.any():
+        return samples
+    window = np.sqrt(np.hanning(size + 1)[:-1]).astype(np.float32)
+    padded = np.concatenate([np.zeros(size, np.float32), samples, np.zeros(size + hop, np.float32)])
+    spectrum = np.fft.rfft(np.lib.stride_tricks.sliding_window_view(padded, size)[::hop] * window, axis=1)
+    freqs = np.fft.rfftfreq(size, 1 / sample_rate)
+    power = np.abs(spectrum) ** 2
+
+    def band(low: float, high: float):
+        return power[:, (freqs >= low) & (freqs < high)].sum(axis=1) + 1e-9
+
+    def db(ratio):
+        return 10 * np.log10(ratio)
+
+    body, treble = band(100, 3500), band(4000, sample_rate)
+    sharpness = db(treble / band(80, 900))
+    speech = body + treble > (body + treble).max() * 1e-4
+    vowels, hissing = speech & (sharpness < -12), speech & (treble > body)
+    if vowels.sum() < 40:
+        return samples
+    cuts = [float(np.clip(target - np.median(db(band(low, high)[vowels] / body[vowels])), -MAX_SOFTEN_DB, 0))
+            for low, high, target in CLEAN_VOWEL]
+    whistle = 0.0
+    if hissing.sum() >= 10:
+        # The "s" of a clean voice is thin (6 to 9 kHz). Too much at 4 to 5.6 kHz sounds like "sh".
+        low_s = band(4000, 5600)[hissing].mean()
+        too_loud = db(low_s / (body + treble)[speech].mean()) + 20
+        too_low = 10 - db(band(6000, 9000)[hissing].mean() / low_s)
+        whistle = -float(np.clip(min(too_loud, too_low), 0, 5))
+    if min(cuts) > -1 and whistle > -1:
+        return samples
+    consonant = np.clip((sharpness + 12) / 8, 0, 1)
+    consonant = np.max([np.roll(consonant, shift) for shift in (-2, -1, 0, 1)], axis=0)   # opens just before it
+    ease = np.hanning(7)[1:-1]
+    consonant = np.convolve(consonant, ease / ease.sum(), "same")[:, None]
+    on_vowels = np.interp(freqs, [0, 3400, 4300, 6000, 8000, 12000], [0, 0, cuts[0], cuts[0], cuts[1], cuts[2]])
+    on_consonants = np.interp(freqs, [0, 3400, 4300, 5200, 6200], [0, 0, whistle, whistle, 0])
+    gain = 10 ** (((1 - consonant) * on_vowels + consonant * on_consonants) / 20)
+    frames = (np.fft.irfft(spectrum * gain, size, axis=1) * window).astype(np.float32)
+    softened = np.zeros(padded.size, np.float32)
+    overlap = size // hop
+    for first in range(overlap):                  # frames that don't overlap go in together
+        block = frames[first::overlap].reshape(-1)
+        softened[first * hop:first * hop + block.size] += block
+    return softened[size:size + samples.size] / (overlap / 2)
 
 
 def level(audio):
@@ -236,6 +308,19 @@ def join_takes(takes: list, sample_rate: int, breath: float):
     return np.concatenate(parts) if parts else silence(0, sample_rate)
 
 
+def open_speed_input(model: bytes) -> bytes:
+    """Let the model take one speed per sound instead of a single one.
+
+    Inside, it divides the length of every sound by `speed`, so a list works just as well. Only
+    the file says otherwise: it declares that input with size 1. Two bytes turn that size into
+    "unknown", which ONNX Runtime accepts."""
+    start = model.rfind(b"\x0a\x05speed\x12")
+    size = model.find(b"\x0a\x02\x08\x01", start, start + 40) if start >= 0 else -1
+    if size < 0:
+        raise ValueError("this model declares its speed in another way")
+    return model[:size + 2] + b"\x12\x00" + model[size + 4:]
+
+
 class KittenEngine:
     name = "kitten"
 
@@ -251,6 +336,19 @@ class KittenEngine:
         log("Carregando o Kitten TTS 2 Mini...")
         self.model = KittenTTS(str(folder), weights="int8")
         self.sample_rate = int(self.model.sample_rate)
+        self.speed_per_sound = self._open_speed_per_sound("pt")
+
+    def _open_speed_per_sound(self, language: str) -> bool:
+        """Every comma gets its own pause this way. Without it the voice works, just more rushed."""
+        try:
+            import onnxruntime
+            name = self.model._model_files(self.model.config["languages"][language])[self.model.weights]
+            model = open_speed_input(Path(self.model._fetch(name)).read_bytes())
+            self.model._sessions[name] = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+            return True
+        except Exception as error:   # noqa: BLE001 - whatever happens, the plain model still speaks
+            log(f"  vírgulas sem pausa própria ({type(error).__name__}: {error})")
+            return False
 
     def voices(self, language: str) -> list[dict]:
         return [{"id": v["name"], "nome": v["name"], "descricao": v.get("description", "")}
@@ -259,24 +357,42 @@ class KittenEngine:
     def say(self, text: str, language: str, voice: str | None, speed: float):
         breath = BREATH / max(0.5, speed)
         try:
-            return self._say_with_breaths(text, language, voice, speed, breath), self.sample_rate
+            return self._say_naturally(text, language, voice, speed, breath), self.sample_rate
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
-            # Built on the inner methods of the pinned kittenml. If they change, speak without the breaths.
+            # Built on the inner methods of the pinned kittenml. If they change, speak the plain way.
             log(f"  sem respiros entre as frases ({type(error).__name__}: {error})")
             return self.model.generate(text, voice=voice or None, language=language, speed=speed), self.sample_rate
 
-    def _say_with_breaths(self, text: str, language: str, voice: str | None, speed: float, breath: float):
+    def _say_naturally(self, text: str, language: str, voice: str | None, speed: float, breath: float):
         model = self.model
         code, key = model.resolve_voice(voice or None, language)
-        styles = model._pack(code, key)
-        takes = []
+        styles, session, takes = self._styles(code, key), model._session(code), []
         for phonemes in model.frontend(text, code)[0]:
             tokens = model._tokens(phonemes)
             symbols = ["", *(c for c in phonemes if c in model.vocab or c in "()"), "", ""]
-            style = styles[min(len(tokens) - 1, styles.shape[0] - 1)][None]
-            wave_out, durations = model._run(code, tokens, style, float(speed))
+            speeds = [speed]
+            if self.speed_per_sound:
+                speeds = [speed / COMMA_STRETCH if c and c in ",;:" else speed for c in symbols]
+            wave_out, durations = session.run(None, {
+                "input_ids": np.array([tokens], dtype=np.int64),
+                "style": styles[min(len(tokens) - 1, styles.shape[0] - 1)][None].astype(np.float32),
+                "speed": np.array(speeds, dtype=np.float32)})
             takes.append(add_breaths(np.clip(wave_out, -1, 1), durations, symbols, self.sample_rate, breath))
         return join_takes(takes, self.sample_rate, breath)
+
+    def _styles(self, language: str, key: str):
+        """The voice's style vectors. The first half is its timbre, which stays as it is; the
+        second half is its intonation."""
+        styles = self.model._pack(language, key)
+        reference, amount = MELODY.get(key, (None, 0.0))
+        if reference:
+            try:
+                flat = self.model._pack(language, reference)
+            except KeyError:
+                return styles
+            styles = styles.copy()
+            styles[:, 128:] += amount * (styles[:, 128:].mean(axis=0) - flat[:, 128:].mean(axis=0))
+        return styles
 
 
 class KokoroEngine:
@@ -327,7 +443,7 @@ def speak(engine, segments: list[dict], language: str, voice: str | None, speed:
         log(f"  parte {index} de {len(segments)}")
     if sample_rate is None:
         raise EngineError("não havia texto para falar")
-    speech = level(np.concatenate(parts))
+    speech = level(soften_hiss(np.concatenate(parts), sample_rate))
     return np.concatenate([silence(LEAD_IN_S, sample_rate), speech, silence(TAIL_S, sample_rate)]), sample_rate
 
 

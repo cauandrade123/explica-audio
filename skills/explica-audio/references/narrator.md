@@ -34,20 +34,20 @@ Three paragraphs of flowing speech, with no headings and a blank line between th
 
 How it should sound:
 
-- Like a colleague explaining at your desk. Short sentences, one idea each, mixed with a few longer ones so the rhythm doesn't get monotonous. Use the words people say: "aí", "então", "olha", "por isso"; in English, contractions.
+- Like a colleague explaining at your desk. Short sentences, one idea each, mixed with a few longer ones so the rhythm doesn't get monotonous. Use the words people say: "aí", "então", "olha", "por isso"; in English, contractions. In Portuguese write "pra", "pro" and "a gente" the way people say them: the voice reads "para o" stiffly.
 - Few names. At most three names from the code in the whole text, and only when they are easy to say. For the rest, say what the thing does: "a função que valida o token", "o arquivo de rotas".
 - At most one English term or acronym per sentence. Terms that devs say every day are fine (middleware, token, backend, deploy, cache, API). The first time a less common one shows up, explain it in half a sentence: "um lock, que é uma trava só para aquele horário".
 - No lists of things. "Valida data, hora, serviço, cliente e fuso" becomes "valida os dados do pedido".
 - No markdown, code, symbols, URLs, file paths, extensions, long numbers, hashes or IDs. Short numbers as words ("três tentativas").
-- Every sentence ends with a period or a question mark. No opening such as "neste áudio vamos ver" and no closing summary.
+- Put commas where a person would pause: the voice stops at each one. Every sentence ends with a period or a question mark. No opening such as "neste áudio vamos ver" and no closing summary.
 
 Example of the tone (Portuguese):
 
 > O agendamento é o coração da barbearia. O cliente escolhe o serviço, o dia e a hora, e o sistema garante que ninguém mais fique com aquele horário.
 >
-> Tudo começa na página de agendar, que manda o pedido para o backend. Primeiro, um middleware confere se o cliente está logado. Depois, o sistema valida a data: ela precisa existir e não pode estar no passado. Aí vem a parte principal. Antes de salvar, ele pede ao banco um lock, que é uma trava só para aquele horário. Com a trava na mão, ele olha se já existe alguém marcado. Se estiver livre, salva. Se não, avisa que o horário já foi. É por isso que dois clientes clicando juntos nunca ficam com a mesma vaga: o segundo espera o primeiro terminar.
+> Tudo começa na página de agendar, que manda o pedido pro backend. Primeiro, um middleware confere se o cliente está logado. Depois, o sistema valida a data: ela precisa existir e não pode estar no passado. Aí vem a parte principal. Antes de salvar, ele pede pro banco um lock, que é uma trava só pra aquele horário. Com a trava na mão, ele olha se já tem alguém marcado. Se estiver livre, salva. Se não, avisa que o horário já foi. É por isso que dois clientes clicando juntos nunca ficam com a mesma vaga: o segundo espera o primeiro terminar.
 >
-> Agora, um cuidado. Essa trava é a única proteção, porque o banco sozinho aceitaria dois agendamentos iguais. Então, se você criar outro jeito de marcar horário, passe por esse mesmo caminho. E aproveite para escrever um teste disso, porque hoje não existe nenhum.
+> Agora, um cuidado. Essa trava é a única proteção, porque o banco sozinho aceitaria dois agendamentos iguais. Então, se você criar outro jeito de marcar horário, passa por esse mesmo caminho. E aproveita pra escrever um teste disso, porque hoje não existe nenhum.
 
 ## The roteiro: shown on screen while the audio plays
 
