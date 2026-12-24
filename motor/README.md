@@ -31,6 +31,7 @@ To use your own build, set `EXPLICA_AUDIO_PROGRAMA` to its full path and run `/e
 `zac-q6k.gguf` turns what the voice says into sound. It is `gguf/zac-keep2.gguf` from [the model's page](https://huggingface.co/Zyphra/ZONOS3-Mini) in a smaller number format: 165 MB instead of 452, and quicker to run on a CPU. On 37 seconds of speech, its spectrum stayed within 0.8 dB of the original's on average, and the silences were just as quiet.
 
 ```bash
+git clone https://github.com/Zyphra/ZONOS3-Mini && git -C ZONOS3-Mini submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
 cmake -S ZONOS3-Mini/servers/ggml -B ggml-build -DCMAKE_BUILD_TYPE=Release
 cmake --build ggml-build --target quantize-cli
 ggml-build/quantize-cli zac-keep2.gguf zac-q6k.gguf q6_k
@@ -38,8 +39,6 @@ ggml-build/quantize-cli zac-keep2.gguf zac-q6k.gguf q6_k
 
 ## Release
 
-The workflow [`motor.yml`](../.github/workflows/motor.yml) builds everything and lists the size and the SHA-256 of each file.
-
-1. When the program changes, raise `VERSION` in `explica-voz.cpp` and `PROGRAM_VERSION` in `explica_audio.py`.
-2. Run the workflow and create the release `voz-<version>` with its files, plus the texts in `licenses/`.
-3. Copy the sizes and fingerprints to `PROGRAMS` and `MODEL_FILES` in `explica_audio.py`.
+1. When the program changes, raise `VERSION` in `explica-voz.cpp`.
+2. Run the workflow [`motor.yml`](../.github/workflows/motor.yml) by hand. It builds everything and publishes the release `voz-<version>`, with the size and the SHA-256 of each file.
+3. Copy them to `PROGRAMS` and `MODEL_FILES` in `explica_audio.py`, with the new `PROGRAM_VERSION`. Then run [`voz.yml`](../.github/workflows/voz.yml), which installs the skill and speaks on the three systems.

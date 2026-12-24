@@ -69,7 +69,7 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/Zyphra/ZONOS3-Mini zonos3
           git -C zonos3 checkout "$ZONOS3"
-          git -C zonos3 submodule update --init servers/ggml/ggml
+          git -C zonos3 submodule update --init servers/ggml/ggml third_party/zyphra-textnorm
           cmake -S zonos3/servers/ggml -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --target quantize-cli -j4
           curl -fL -o zac-keep2.gguf "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/$MODELO/gguf/zac-keep2.gguf"

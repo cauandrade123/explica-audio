@@ -120,7 +120,7 @@ A voz já fala quase todo o jargão de dev direito. Os poucos termos que ela err
 uv run python -m unittest discover -s tests -v
 ```
 
-Os testes usam um motor de voz falso, então não precisam de modelo, internet nem alto-falante. Os testes do player abrem a página do player no Chrome sem janela, quando o Playwright está instalado. O CI roda os testes no Linux, macOS e Windows, mais um teste rápido com a voz de verdade no Linux e no Windows. Para mexer no programa da voz, veja [`motor/`](motor).
+Os testes usam um motor de voz falso, então não precisam de modelo, internet nem alto-falante. Os testes do player abrem a página do player no Chrome sem janela, quando o Playwright está instalado. O CI roda os testes no Linux, macOS e Windows e, uma vez por semana, instala a skill nos três e fala com a voz de verdade. Para mexer no programa da voz, veja [`motor/`](motor).
 
 ## Licença
 

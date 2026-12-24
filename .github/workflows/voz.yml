@@ -1,0 +1,64 @@
+name: Voz de verdade
+
+# Installs the skill the way people do (skills.sh), downloads the voice and speaks, on each system. It depends on GitHub
+# and Hugging Face, so it runs apart from the tests: by hand, and once a week.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  voz:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      EXPLICA_AUDIO_SEM_TOCAR: "1"
+      EXPLICA_AUDIO_MODO: card
+    steps:
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Instala a skill pelo skills.sh
+        run: |
+          npx --yes skills add cauandrade123/explica-audio --global --agent claude-code --yes
+          ls -R ~/.claude/skills/explica-audio
+      - name: Baixa a voz
+        run: uv run --script ~/.claude/skills/explica-audio/scripts/explica_audio.py setup --sem-audio
+      - name: Fala em português e em inglês
+        run: |
+          export PYTHONUTF8=1
+          cat > falar.py <<'FIM'
+          import json, pathlib, subprocess, sys, time
+          script = pathlib.Path.home() / ".claude/skills/explica-audio/scripts/explica_audio.py"
+          falas = {
+              "pt": "Olha só como funciona o login. O pedido chega na rota de autenticação, e um middleware confere o token. "
+                    "E se a senha estiver errada? Aí o backend responde com um erro e não salva nada no banco.",
+              "en": "So here's how the login works. The request reaches the auth route, and a middleware checks the token. "
+                    "What if the password is wrong? Then the backend answers with an error and saves nothing.",
+          }
+          for idioma, texto in falas.items():
+              pedido = {"titulo": f"Teste {idioma}", "idioma": idioma, "narracao": texto, "roteiro": [], "partes": []}
+              inicio = time.time()
+              saida = subprocess.run(["uv", "run", "--script", str(script), "narrar", "--sem-tocar"],
+                                     input=json.dumps(pedido), capture_output=True, encoding="utf-8")
+              print(saida.stdout, saida.stderr)
+              resposta = json.loads(saida.stdout)
+              print(f"{idioma}: {resposta.get('duracao_s')} s de fala em {time.time() - inicio:.0f} s")
+              if not resposta["ok"] or not 8 < resposta["duracao_s"] < 25:
+                  sys.exit(1)
+          FIM
+          uv run --python 3.12 python falar.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: audio-${{ matrix.os }}
+          path: ~/.explica-audio/audios/
+          if-no-files-found: ignore
