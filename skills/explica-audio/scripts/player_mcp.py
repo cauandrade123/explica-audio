@@ -30,7 +30,7 @@ import time
 import wave
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 PLAYER_URI = "ui://explica-audio/player.html"
 PLAYER_HTML = Path(__file__).resolve().parent / "player.html"
 APP_MIME = "text/html;profile=mcp-app"

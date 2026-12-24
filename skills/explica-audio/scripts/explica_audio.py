@@ -56,7 +56,7 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 SCRIPTS_DIR = Path(__file__).resolve().parent
 LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"
 
@@ -65,14 +65,14 @@ LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"
 # releases, in a smaller format, together with the program that runs everything.
 HUB_REPO = "Zyphra/ZONOS3-Mini"
 HUB_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
-PROGRAM_VERSION = "1.0.0"
+PROGRAM_VERSION = "1.1.0"
 REPOSITORY = "https://github.com/cauandrade123/explica-audio"
 RELEASE_URL = f"{REPOSITORY}/releases/download/voz-{PROGRAM_VERSION}"
 PROGRAMS = {
-    ("win32", "x64"): ("explica-voz-windows-x64.exe", 4434432,
-                       "4c662d8afa493f4129155c972b5756461597fb4ca85432604285abc141c392d6"),
-    ("linux", "x64"): ("explica-voz-linux-x64", 5702672,
-                       "25118f2ea6ee3254b4d5ed488aeb9bbc2915bbb0a96e3087daea6daa5e1bc276"),
+    ("win32", "x64"): ("explica-voz-windows-x64.exe", 4438528,
+                       "c02a3cb7734220ee4975cad068c72d0276ffe762b7ea58646f55ef53ab2ef421"),
+    ("linux", "x64"): ("explica-voz-linux-x64", 5706768,
+                       "1a2d1232c594d93f5625267194594df364f728a17098c69c9fc7037a8752f4f8"),
 }
 MODEL_FILES = {     # name: (where it comes from, size, SHA-256)
     "steer.gguf": ("hub", 204960, "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c"),
@@ -80,7 +80,8 @@ MODEL_FILES = {     # name: (where it comes from, size, SHA-256)
     "backbone-ptq.gguf": ("hub", 663150624, "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"),
 }
 
-# Each voice speaks one language: {name: {idioma, genero, controles, timbre}}.
+# Each voice speaks one language: {name: {idioma, genero, tom, controles, timbre}}. The "tom" is its usual pitch,
+# in Hz: the program speaks again when the voice turns into another one halfway through.
 VOICES = json.loads((SCRIPTS_DIR / "vozes.json").read_text(encoding="utf-8"))
 DEFAULT_VOICES = {"pt": "thiago", "en": "wyatt"}      # Thiago won our listening tests in Portuguese
 DEFAULT_SPEED, SLOWEST, FASTEST = 1.0, 0.7, 2.0
@@ -766,8 +767,8 @@ def speak(lines: list[tuple[str, str]], target: Path, speed: float, silence: flo
     answer = call_program({
         "modelo": model_dir().relative_to(home()).as_posix(), "saida": target.with_suffix("").relative_to(home()).as_posix(),
         "velocidade": speed, "silencio": silence,
-        "falas": [{"texto": text, "idioma": voice["idioma"], "voz": voice["timbre"], "controles": voice["controles"],
-                   "semente": SEED} for voice, text in voices]})
+        "falas": [{"texto": text, "idioma": voice["idioma"], "voz": voice["timbre"], "tom": voice["tom"],
+                   "controles": voice["controles"], "semente": SEED} for voice, text in voices]})
     return bool(answer.get("completa", True))
 
 

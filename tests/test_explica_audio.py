@@ -184,6 +184,8 @@ class VoicesTest(unittest.TestCase):
             self.assertIn(voice["genero"], ("masculina", "feminina"))
             self.assertEqual(len(base64.b64decode(voice["timbre"])), 192 * 4, name)
             self.assertTrue(all(isinstance(dose, (int, float)) for dose in voice["controles"].values()))
+            low, high = (70, 150) if voice["genero"] == "masculina" else (150, 350)
+            self.assertTrue(low <= voice["tom"] <= high, name)        # Hz: how the program knows it is still the same voice
         for language, name in ea.DEFAULT_VOICES.items():
             self.assertEqual(ea.VOICES[name]["idioma"], language)
 
@@ -391,8 +393,9 @@ class ProgramTest(TempHome):
         self.assertEqual(request["velocidade"], 1.0)
         (line,) = request["falas"]
         self.assertEqual(line["texto"], "O login troca a senha por um token.\n\nDepois ele salva a sessão no banco.")
-        self.assertEqual((line["idioma"], line["voz"], line["controles"]),
-                         ("pt", ea.VOICES["thiago"]["timbre"], ea.VOICES["thiago"]["controles"]))
+        thiago = ea.VOICES["thiago"]
+        self.assertEqual((line["idioma"], line["voz"], line["tom"], line["controles"]),
+                         ("pt", thiago["timbre"], thiago["tom"], thiago["controles"]))
         self.assertTrue(Path(out["audio"]).with_suffix(".mp3").is_file())
         self.assertEqual((out["voz"], out["avisos"], out["duracao"]), ("Thiago", [], "0:03"))
 
@@ -512,7 +515,7 @@ class PackagingTest(unittest.TestCase):
         for name in ("player_mcp.py", "player.html"):
             text = SCRIPT.with_name(name).read_text(encoding="utf-8")
             self.assertIn(f'"{ea.VERSION}"', text, name)
-        self.assertEqual(found, {"0.5.0"})
+        self.assertEqual(found, {"0.5.1"})
 
     def test_the_program_has_the_version_the_script_asks_for(self):
         source = (ROOT / "motor" / "explica-voz.cpp").read_text(encoding="utf-8")

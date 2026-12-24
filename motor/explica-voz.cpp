@@ -4,16 +4,17 @@
 // (Zyphra) on the CPU. The answer is one JSON object on stdout; the engine's own messages go to stderr.
 //
 //   {"modelo": "modelos/zonos3", "saida": "audios/exemplo", "velocidade": 1.0, "silencio": 0.5, "falas": [{
-//      "texto": "...", "idioma": "pt", "voz": "<192 float32, base64>", "controles": {"delivery.conversational": 2},
+//      "texto": "...", "idioma": "pt", "voz": "<192 float32, base64>", "tom": 110, "controles": {"mood.valence": 1},
 //      "semente": 1}]}
 //
 //   {"ok": true, "duracao_s": 38.2, "tentativas": 1, "completa": true, "mp3": true, "carregar_s": 1.2, "total_s": 9.1}
 //
 // Paths are relative to the current folder and plain ASCII, so an accent in the user's name is never a problem.
 //
-// Each text is spoken in one go, which lets the intonation run across paragraphs. While it speaks, the model's own
-// attention says which word it is reading. A take that skips a stretch, gets stuck or stops early is thrown away and
-// spoken again from another seed. The sound is put together while the voice is still speaking.
+// Each text is spoken in one go, which lets the intonation run across paragraphs. The sound is put together while the
+// voice is still speaking. Two things can go wrong, and both make it start again from another seed: skipping a stretch
+// or getting stuck (the model's own attention says which word it is reading), and turning into someone else's voice
+// halfway through, which the model does now and then ("tom" is the usual pitch of the voice, in Hz).
 #include "compat.h"
 
 #include "ggml-cpu.h"
@@ -28,6 +29,7 @@
 #include "zonos3.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -51,14 +53,16 @@
 using json = nlohmann::json;
 using samples = std::vector<float>;
 
-static const char * const VERSION = "1.0.0";
+static const char * const VERSION = "1.1.0";
 static const int ATTEMPTS = 4;                     // takes of one text before settling for the best one
+static const double SAME_VOICE = 1.4;              // a few seconds this many times above or below the usual pitch: another voice
 static const double FRAMES_PER_TOKEN_MAX = 9.0;    // about three times the usual pace: past this, something is wrong
 static const double LEAD_IN_S = 0.15, TAIL_S = 0.35;
 static const double KEEP_BEFORE_S = 0.03, KEEP_AFTER_S = 0.10;
 static const double LONGEST_PAUSE_S = 0.65;
 static const double QUIET_DB = -32.0;              // this far below the usual loudness counts as a pause
-static const double SPEECH_DB = -20.0;             // every voice is brought to this average loudness
+static const double SPEECH_DB = -15.0;             // every voice is brought to this average loudness, about a podcast's
+static const double PEAK = 0.89;                   // and no sample goes past this (-1 dB)
 static const int MP3_KBPS = 64;                    // the player in the chat gets the .mp3 in one message
 
 struct request_error : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -210,7 +214,29 @@ static samples change_speed(const samples & x, int rate, double speed) {
     return y;
 }
 
-static void level(samples & x) {
+// Holds back the few peaks that would go past PEAK: the volume starts to give way 5 ms before each one and comes back
+// in about 50 ms, so it is not heard.
+static void hold_peaks(samples & x, int rate) {
+    const size_t ahead = std::max<size_t>(1, rate / 200);
+    std::vector<float> room(x.size(), 1.0f);
+    for (size_t i = 0; i < x.size(); ++i) {
+        const float limit = (float) PEAK / std::max((float) PEAK, std::fabs(x[i]));
+        if (limit < 1)
+            for (size_t j = i > ahead ? i - ahead : 0; j <= i; ++j) room[j] = std::min(room[j], limit);
+    }
+    const float back = 1.0f - (float) std::exp(-1.0 / (0.05 * rate));
+    float now = 1.0f;
+    double sum = (double) ahead;
+    std::vector<float> last(ahead, 1.0f);
+    for (size_t i = 0; i < x.size(); ++i) {
+        now = std::min(room[i], now + (1.0f - now) * back);
+        sum += now - last[i % ahead];
+        last[i % ahead] = now;
+        x[i] *= (float) (sum / ahead);
+    }
+}
+
+static void level(samples & x, int rate) {
     float peak = 0;
     for (float v : x) peak = std::max(peak, std::fabs(v));
     if (peak <= 0) return;
@@ -218,14 +244,15 @@ static void level(samples & x) {
     size_t count = 0;
     for (float v : x)
         if (std::fabs(v) > peak * 0.03f) { sum += (double) v * v; ++count; }
-    const double gain = std::min(std::pow(10.0, SPEECH_DB / 20) / std::sqrt(sum / count), 0.89 / peak);
+    const double gain = std::pow(10.0, SPEECH_DB / 20) / std::sqrt(sum / count);
     for (float & v : x) v = (float) (v * gain);
+    hold_peaks(x, rate);
 }
 
 static samples finish(const samples & spoken, int rate, double speed) {
     // Slower speech stretches the pauses too, so they are cut a bit shorter before that.
     samples x = change_speed(shorten_pauses(trim(spoken, rate), rate, LONGEST_PAUSE_S * std::min(1.0, speed)), rate, speed);
-    level(x);
+    level(x, rate);
     return x;
 }
 
@@ -257,6 +284,47 @@ static bool write_mp3(const std::string & path, const samples & x, int rate) {
     return fclose(file) == 0 && written;
 }
 
+// The pitch of a stretch of speech, in Hz: how fast it repeats itself (autocorrelation), 50 times per second, and the
+// median of that. 0 when there is too little voice in it to tell.
+static double usual_pitch(const float * x, size_t n, int rate) {
+    const int step = std::max(1, rate / 5500);              // enough for the pitch of any voice
+    const double slow = (double) rate / step;
+    const int window = (int) (0.04 * slow), hop = (int) (0.02 * slow), first = (int) (slow / 400), last = (int) (slow / 60);
+    samples y(n / step);
+    for (size_t i = 0; i < y.size(); ++i) {
+        for (int j = 0; j < step; ++j) y[i] += x[i * step + j];
+        y[i] /= (float) step;
+    }
+    auto energy = [&](size_t at) {
+        double sum = 1e-9;
+        for (int i = 0; i < window; ++i) sum += (double) y[at + i] * y[at + i];
+        return sum;
+    };
+    double loudest = 0;
+    for (size_t at = 0; at + window + last < y.size(); at += hop) loudest = std::max(loudest, energy(at));
+    std::vector<double> pitches, alike(last + 1);
+    for (size_t at = 0; at + window + last < y.size(); at += hop) {
+        const double here = energy(at);
+        if (here < loudest * 0.02) continue;
+        double best = 0;
+        for (int lag = first; lag <= last; ++lag) {
+            double sum = 0;
+            for (int i = 0; i < window; ++i) sum += (double) y[at + i] * y[at + i + lag];
+            alike[lag] = sum / std::sqrt(here * energy(at + lag));
+            best = std::max(best, alike[lag]);
+        }
+        if (best < 0.7) continue;                           // a consonant, or noise
+        for (int lag = first + 1; lag < last; ++lag)        // the shortest repetition that is about as good as the best
+            if (alike[lag] > 0.88 * best && alike[lag] >= alike[lag - 1] && alike[lag] >= alike[lag + 1]) {
+                pitches.push_back(slow / lag);
+                break;
+            }
+    }
+    if (pitches.size() < 40) return 0;
+    std::nth_element(pitches.begin(), pitches.begin() + pitches.size() / 2, pitches.end());
+    return pitches[pitches.size() / 2];
+}
+
 // ---- the voice --------------------------------------------------------------------------------------
 
 // The attention heads that follow the text, per language, and how many frames a token usually takes
@@ -280,10 +348,11 @@ struct take {
     bool complete = false;
 };
 
-// Turns the codes into sound on its own thread, as they arrive.
+// Turns the codes into sound on its own thread, as they arrive, and listens whether it is still the same voice.
 class sound_builder {
 public:
-    sound_builder(const zac_model & decoder, int codebooks) : decoder_(decoder), codebooks_(codebooks), worker_([this] { work(); }) {}
+    sound_builder(const zac_model & decoder, int codebooks, double pitch)     // pitch 0: any voice will do
+        : decoder_(decoder), codebooks_(codebooks), pitch_(pitch), worker_([this] { work(); }) {}
     ~sound_builder() { close(0); }
 
     void add(const std::vector<int32_t> & codes) {
@@ -291,6 +360,7 @@ public:
         codes_.insert(codes_.end(), codes.begin(), codes.end());
         wake_.notify_one();
     }
+    bool another_voice() const { return another_voice_; }
     // The voice stopped at `end`. Returns the whole sound, or nothing when it could not be put together.
     samples finish(int end) {
         close(end);
@@ -325,14 +395,22 @@ private:
                 codes = codes_;
             }
             const int rows = (int) (codes.size() / codebooks_);
+            const size_t heard = audio_.size();
             if (until > stream_.n_done && !zac_stream_decode(decoder_, stream_, codes.data(), rows, until, audio_)) failed_ = true;
             if (last && end_ > 0 && !failed_ && !zac_stream_flush(decoder_, stream_, audio_)) failed_ = true;
+            const size_t piece = (size_t) batch * zac_samples_per_frame(decoder_);      // about 4 seconds
+            for (size_t at = heard; pitch_ > 0 && !failed_ && at < audio_.size(); at += piece) {
+                const double now = usual_pitch(audio_.data() + at, std::min(piece, audio_.size() - at), decoder_.sample_rate);
+                if (now > pitch_ * SAME_VOICE || (now > 0 && now < pitch_ / SAME_VOICE)) another_voice_ = true;
+            }
             if (last || failed_) return;
         }
     }
 
     const zac_model & decoder_;
     const int codebooks_;
+    const double pitch_;
+    std::atomic<bool> another_voice_{false};
     zac_stream stream_;
     samples audio_;
     std::mutex lock_;
@@ -401,7 +479,7 @@ struct engine {
                 if (reader.observe(at, readings[seen].argmax)) lost = true;
                 else if (reader.stop_row() && at >= *reader.stop_row() + codebooks + 2) stop = *reader.stop_row();
             }
-            return !lost && stop < 0;
+            return !lost && stop < 0 && !sound.another_voice();
         };
         zonos3_sampling sampling;
         sampling.seed = seed;
@@ -411,7 +489,7 @@ struct engine {
         follow(0, nullptr, 0);
         if (stop >= 0 && (t.end < 0 || t.end > stop)) t.end = stop;    // it had read everything and kept talking
         t.read = reader.frontier();
-        t.complete = !lost && t.end >= 0 && !reader.on_eos(t.end);
+        t.complete = !lost && t.end >= 0 && !reader.on_eos(t.end) && !sound.another_voice();
         if (t.end < 0) t.end = (int) t.codes.size() / codebooks - codebooks + 1;
         return t;
     }
@@ -438,14 +516,18 @@ struct engine {
         options.speaker_embedding = voice.data();
         if (!zonos3_build_prompt(model, text, options, prompt, &error)) throw request_error("o texto não serve para falar: " + error);
 
+        const double pitch = job.value("tom", 0.0);
         take best;
         samples spoken;
         for (int n = 0; n < ATTEMPTS && !best.complete; ++n, ++tries) {
-            sound_builder sound(decoder, (int) model.hp.n_codebooks);
+            // The last try stands whatever it sounds like: the whole text in an odd voice is better than half of it.
+            sound_builder sound(decoder, (int) model.hp.n_codebooks, n + 1 < ATTEMPTS ? pitch : 0);
             take t = speak(prompt, steering, language, seed + 1000u * (uint32_t) n, sound);
+            samples said = sound.finish(t.end);
+            if (sound.another_voice()) t.complete = false;      // the last seconds are only heard now
             if (n && !t.complete && t.read <= best.read) continue;
             best = std::move(t);
-            spoken = sound.finish(best.end);
+            spoken = std::move(said);
         }
         if (!best.complete) complete = false;
         if (spoken.empty()) throw request_error("a voz falhou ao montar o áudio");

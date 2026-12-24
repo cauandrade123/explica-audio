@@ -2,14 +2,19 @@
  "thiago": {
   "idioma": "pt",
   "genero": "masculina",
+  "tom": 110,
   "controles": {
-   "delivery.conversational": 2
+   "delivery.conversational": 2,
+   "expressive.expressive": 2,
+   "mood.valence": 0.5,
+   "mood.arousal": 0.5
   },
   "timbre": "2G2HvV5W3j2lwp2+3Jw3Pd7uC7/uX8W8quvgvTc+pD0ulXK+zpQPvyP+rL0oZyw9pYCxvVIlxz6N9jq/A9ZYPuzDJD5qKYs9A0KKPnJ1DT+TCww/qmK5PciPvz2bMjC+Zh7CvX4az7xVTKc+ovAQPmkppT5MFeo+bOyyPC5zer7Gyze+pEzrvJIs+L2MYkI9oi73Pn69ib1g7Vc71sYwvuyg3bu02+U9XEuzPcZGn76npOO+rnZ7PrmO1j7g4JS90uYJvtxsCL+66gc/5+cEPq84Vz+1VYU+HuClvevzmj50C4E+NIQrvT5K9j5wGVO+PCcfv1TsBb+YPla97KErvdy7tj1unAI/vrcTPzz0Tj5uPSY+LJgHvvAA+Dt/7+U+iY1DvuS2nb5gRdM9kloBv6JwDD3+T189PHjKvjwkJ74OpYC++E7XvGSl077BZOu+AL9kOfZWH74s1uG9Ps2gvnZUgb30jY4+NnXHPiksPj5Tu8I++lBivuIymb6G+8M+RtNXPcSmyz3Rc8a+OgA2PyBx6juub1u+C3M2v4mUEb6IwRC934HNPlnMh749obE+ui0fvhFv3T5OhDM+bdoGP8CqBj3YW2y+XIgVPtIWH77W3Fg9u9hLPvpUg77Rvdy+rgcPv6ocP77vQLG9Hi7uvpTRFz9KhKI9DPKAvTdDuj07N04+si80P/AkEL5ibX89XTG8vWAXRby0Hty9UDAQPGUJAD/oYR8/anUEvy/1+L29RTk+JawZPfKvxb0S7K6+8lslPkNfMT9Y1ue8hg4HP9YTV70SM7U+ItqevaX3Qr7Pnak9KAEnPlUJ3r7M+YO+EFpMPDYNU762r4Q+nKyuvJTQar3GPho+wm08vZQMDb9i4vu99HPvPTaknj7VJrs9WQdYvemDsb7ZfT2+hEh5vYlKvL0M050+fpSWPYeBAT5Ebj4+AvgKPsglAz6gz7Q71mM7PrH9qr4IwfO9XoqZu79EpT1tR5O+aCHuvIiNDDx+1CI+RiMhv9D3Gr9g93S8"
  },
  "leonor": {
   "idioma": "pt",
   "genero": "feminina",
+  "tom": 290,
   "controles": {
    "expressive.expressive": 8,
    "mood.valence": 1,
@@ -20,6 +25,7 @@
  "wyatt": {
   "idioma": "en",
   "genero": "masculina",
+  "tom": 85,
   "controles": {
    "delivery.conversational": 2
   },
@@ -28,6 +34,7 @@
  "savannah": {
   "idioma": "en",
   "genero": "feminina",
+  "tom": 195,
   "controles": {
    "delivery.conversational": 2
   },

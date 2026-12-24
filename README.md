@@ -77,7 +77,7 @@ Detection is automatic. To set it by hand, use the `EXPLICA_AUDIO_MODO` environm
 2. A Sonnet subagent reads only the code it needs and writes a one-minute narration for the ear: what it is, the path the data takes and the main pitfall. It also returns `file:line` markers and the parts you can go deeper on.
 3. `explica_audio.py` strips code, URLs and anything that looks like a secret, and hands the text to the voice, which runs on your CPU.
 4. Every marker is checked against your files, and markers that don't match are dropped.
-5. The voice speaks the whole text in one go, so the intonation comes out natural, and the sound is put together while it is still speaking, so you wait less. The model itself tells which word it is reading: if it skips a stretch or gets stuck, that take is redone on its own. Long pauses are shortened.
+5. The voice speaks the whole text in one go, so the intonation comes out natural, and the sound is put together while it is still speaking, so you wait less. The model itself tells which word it is reading, and the program checks that it is still the same voice: a take that skips a stretch, gets stuck or changes voice halfway is redone on its own. Long pauses are shortened.
 6. You get the in-chat player or the speakers, with the markers on screen.
 
 ## Privacy and safety

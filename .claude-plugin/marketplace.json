@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Explica Áudio: your code, explained out loud with a local voice.",
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
   "plugins": [
     {
       "name": "explica-audio",
       "source": "./",
       "description": "Explains a feature, a file or your latest changes out loud, with a natural voice that runs locally.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "author": {
         "name": "Cauã Andrade Conde",
         "url": "https://github.com/cauandrade123"
