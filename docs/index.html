@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explica Áudio: seu código explicado em voz alta</title>
+<meta name="description" content="Skill para o Claude Code: digite /explica-audio e uma voz natural te explica o código em 1 minuto. Roda no seu computador, em português e inglês.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Explica Áudio: seu código explicado em voz alta">
+<meta property="og:description" content="Skill para o Claude Code: digite /explica-audio e uma voz natural te explica o código em 1 minuto. Roda no seu computador, em português e inglês.">
+<meta property="og:url" content="https://cauandrade123.github.io/explica-audio/">
+<meta property="og:image" content="https://cauandrade123.github.io/explica-audio/capa.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2238d6">
+<link rel="canonical" href="https://cauandrade123.github.io/explica-audio/">
+<link rel="alternate" hreflang="en" href="https://cauandrade123.github.io/explica-audio/en.html">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="preload" href="fonte/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="capa">
+  <div class="faixa">
+    <nav class="topo">
+      <img src="marca.svg" alt="" width="29" height="32"><strong>Explica Áudio</strong>
+      <a href="en.html" hreflang="en" lang="en">English</a>
+      <a href="https://github.com/cauandrade123/explica-audio">GitHub</a>
+    </nav>
+    <div class="palco">
+      <button class="versos" id="versos" type="button" aria-label="Ouvir o exemplo"><span data-de="0.1">Olha só</span><span data-de="0.56">como é o login:</span><span data-de="1.7">o pedido chega na rota,</span><span data-de="3.2" class=agora>um middleware confere o token</span><span data-de="5.3">e, se estiver certo,</span><span data-de="6.64">abre a sessão.</span><span data-de="7.92">Pronto!</span></button>
+      <div>
+        <h1>Seu código explicado em voz alta, em 1 minuto</h1>
+        <p>Digite <code>/explica-audio</code> e o que você quer entender. O Claude lê o código, e uma voz natural te explica sem sair da conversa.</p>
+        <div class="acoes">
+          <button class="botao cheio" id="ouvir" type="button" data-ouvir="Ouvir este exemplo" data-parar="Parar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg><span>Ouvir este exemplo</span></button>
+          <a class="botao" href="#instalar">Instalar</a>
+        </div>
+      </div>
+    </div>
+    <audio id="audio-capa" preload="auto" src="audio/login.mp3"></audio>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="faixa exemplo">
+      <div>
+        <h2>Ouça uma explicação inteira</h2>
+        <p class="sub">Aqui ela explica o próprio código: como um texto vira voz. O áudio saiu da skill assim, sem edição. Clique numa frase para ir direto até ela.</p>
+        <div class="tocador">
+          <button type="button" id="tocar" aria-label="Tocar a explicação" data-ouvir="Tocar a explicação" data-parar="Pausar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg></button>
+          <input type="range" id="barra" min="0" max="65.4" step="0.1" value="0" aria-label="Posição do áudio">
+          <output id="tempo" for="barra">0:00 / 1:05</output>
+        </div>
+        <audio id="audio-exemplo" preload="metadata" src="audio/como-a-voz-e-feita.mp3"></audio>
+        <div class="fala">
+        <p><span data-de="0.1">Olha só como a skill transforma um texto em voz.</span> <span data-de="3.36">Você pede uma explicação, e em poucos segundos sai um áudio que parece gente conversando.</span></p>
+        <p><span data-de="9.49">Tudo começa num script em Python, que recebe o texto já escrito.</span> <span data-de="13.97">A primeira coisa que ele faz é uma limpeza: tira código, link e qualquer coisa com cara de senha.</span> <span data-de="20.85">Depois ele chama um programa separado, que é quem fala de verdade.</span> <span data-de="25.33">E aí vem a parte legal.</span> <span data-de="27.17">Enquanto a voz ainda está falando, esse programa já vai montando o som e escutando o resultado.</span> <span data-de="33.1">E se a voz mudar no meio do caminho?</span> <span data-de="35.42">Ele percebe pelo tom, joga fora aquela tentativa e começa de novo.</span> <span data-de="41.02">No fim, ele encurta as pausas longas, acerta o volume e grava o arquivo.</span></p>
+        <p><span data-de="47.07">Agora, presta atenção num detalhe.</span> <span data-de="49.79">São só quatro tentativas, e a última vale do jeito que sair.</span> <span data-de="54.03">É de propósito: melhor um texto inteiro numa voz estranha do que metade dele.</span> <span data-de="59.23">Então, se um dia você trocar de voz, lembra de trocar também o tom dela no arquivo de vozes.</span></p>
+        </div>
+      </div>
+      <aside>
+        <h3>Onde isso está no código</h3>
+        <p class="sub" style="margin:0">Os pontos do código vêm junto com o áudio, para você abrir na hora.</p>
+        <ul class="marcos">
+          <li data-de="13.97" data-ate="20.85"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/explica_audio.py#L374">explica_audio.py:374</a><br>tira o que parece segredo</li>
+          <li data-de="20.85" data-ate="33.1"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/explica_audio.py#L738">explica_audio.py:738</a><br>chama o programa que fala</li>
+          <li data-de="59.23" data-ate="66"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/vozes.json#L5">vozes.json:5</a><br>tom usual da voz</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+  <section id="instalar">
+    <div class="faixa">
+      <h2>Instale em três passos</h2>
+      <p class="sub">Funciona no Windows, no Linux e em Mac com chip Apple.</p>
+      <ol class="passos">
+      <li><div><h3>Instale o uv</h3><p>É ele que roda a skill. Se você já tem, pule.</p><div class="comando"><small>Mac e Linux</small><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code><button type="button" data-feito="Copiado">Copiar</button></div><div class="comando"><small>Windows</small><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code><button type="button" data-feito="Copiado">Copiar</button></div></div></li>
+      <li><div><h3>Instale a skill</h3><p>No terminal:</p><div class="comando"><code>npx skills add cauandrade123/explica-audio</code><button type="button" data-feito="Copiado">Copiar</button></div></div></li>
+      <li><div><h3>Prepare a voz</h3><p>No Claude Code. Baixa a voz uma vez só, uns 830 MB:</p><div class="comando"><code>/explica-audio setup</code><button type="button" data-feito="Copiado">Copiar</button></div></div></li>
+      </ol>
+      <p style="margin:36px 0 0 60px">Depois é só pedir: <code>/explica-audio fluxo de login</code></p>
+    </div>
+  </section>
+  <section>
+    <div class="faixa">
+      <h2 style="margin-bottom:28px">Bom saber</h2>
+      <ul class="fatos">
+      <li><h3>Roda no seu computador</h3><p>Nenhum texto vai para um serviço de voz. Sem chave de API e sem placa de vídeo.</p></li>
+      <li><h3>Não fala segredo</h3><p>Ela não abre <code>.env</code>, chaves nem o que o git ignora, e tira da fala o que parece senha.</p></li>
+      <li><h3>Português do Brasil primeiro</h3><p>Fala “middleware”, “deploy” e “token” do jeito que a gente fala. Também explica em inglês.</p></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="faixa">
+    <p>Código aberto, licença MIT. Feito no Brasil por <a href="https://github.com/cauandrade123">Cauã</a>.</p>
+    <p>As vozes são geradas por IA. Projeto independente, sem vínculo com a Anthropic.</p>
+  </div>
+</footer>
+<script src="pagina.js"></script>
+</body>
+</html>

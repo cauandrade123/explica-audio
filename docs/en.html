@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explica Áudio: your code, explained out loud</title>
+<meta name="description" content="A Claude Code skill: type /explica-audio and a natural voice explains the code in one minute. It runs on your computer, in English and Portuguese.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Explica Áudio: your code, explained out loud">
+<meta property="og:description" content="A Claude Code skill: type /explica-audio and a natural voice explains the code in one minute. It runs on your computer, in English and Portuguese.">
+<meta property="og:url" content="https://cauandrade123.github.io/explica-audio/en.html">
+<meta property="og:image" content="https://cauandrade123.github.io/explica-audio/capa-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2238d6">
+<link rel="canonical" href="https://cauandrade123.github.io/explica-audio/en.html">
+<link rel="alternate" hreflang="pt-BR" href="https://cauandrade123.github.io/explica-audio/">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="preload" href="fonte/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="capa">
+  <div class="faixa">
+    <nav class="topo">
+      <img src="marca.svg" alt="" width="29" height="32"><strong>Explica Áudio</strong>
+      <a href="./" hreflang="pt-BR" lang="pt-BR">Português</a>
+      <a href="https://github.com/cauandrade123/explica-audio">GitHub</a>
+    </nav>
+    <div class="palco">
+      <button class="versos" id="versos" type="button" aria-label="Play the example"><span data-de="0.1">So here’s</span><span data-de="0.64">how login works:</span><span data-de="2.48">a request comes in,</span><span data-de="4.32" class=agora>a middleware checks the token</span><span data-de="6.4">and, if it’s valid,</span><span data-de="8.08">opens a session.</span><span data-de="9.92">Done!</span></button>
+      <div>
+        <h1>Your code, explained out loud in one minute</h1>
+        <p>Type <code>/explica-audio</code> and what you want to understand. Claude reads the code, and a natural voice explains it right in the chat.</p>
+        <div class="acoes">
+          <button class="botao cheio" id="ouvir" type="button" data-ouvir="Play this example" data-parar="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg><span>Play this example</span></button>
+          <a class="botao" href="#instalar">Install</a>
+        </div>
+      </div>
+    </div>
+    <audio id="audio-capa" preload="auto" src="audio/login-en.mp3"></audio>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="faixa exemplo">
+      <div>
+        <h2>Hear a whole explanation</h2>
+        <p class="sub">Here it explains its own code: how text becomes voice. The audio came out of the skill like this, unedited. Click a sentence to jump to it.</p>
+        <div class="tocador">
+          <button type="button" id="tocar" aria-label="Play the explanation" data-ouvir="Play the explanation" data-parar="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg></button>
+          <input type="range" id="barra" min="0" max="63.7" step="0.1" value="0" aria-label="Audio position">
+          <output id="tempo" for="barra">0:00 / 1:04</output>
+        </div>
+        <audio id="audio-exemplo" preload="metadata" src="audio/how-the-voice-is-made.mp3"></audio>
+        <div class="fala">
+        <p><span data-de="0.3">So here’s how the voice gets made.</span> <span data-de="3.76">You ask for an explanation, and a few seconds later you get audio that sounds like a person talking.</span></p>
+        <p><span data-de="10.37">It all starts in a Python script that receives the finished text.</span> <span data-de="14.62">First it cleans up: code, links and anything that looks like a password go away.</span> <span data-de="20.53">Then it calls a separate program, and that’s the one that actually speaks.</span> <span data-de="25.41">Here’s the clever part.</span> <span data-de="27.17">While the voice is still talking, the program is already putting the sound together and listening to it.</span> <span data-de="33.4">What if the voice changes halfway through?</span> <span data-de="36.2">It notices the pitch, throws that take away and starts again.</span> <span data-de="40.92">At the end it shortens the long pauses, sets the volume and writes the file.</span></p>
+        <p><span data-de="46.84">One thing to watch out for.</span> <span data-de="49.07">There are only four tries, and the last one stands no matter how it sounds.</span> <span data-de="54.59">That’s on purpose, because the whole text in an odd voice beats half of it.</span> <span data-de="59.47">So if you ever add a voice, don’t forget its usual pitch.</span></p>
+        </div>
+      </div>
+      <aside>
+        <h3>Where it is in the code</h3>
+        <p class="sub" style="margin:0">The spots in the code come with the audio, so you can open them right away.</p>
+        <ul class="marcos">
+          <li data-de="14.62" data-ate="20.53"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/explica_audio.py#L374">explica_audio.py:374</a><br>removes what looks like a secret</li>
+          <li data-de="20.53" data-ate="33.4"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/explica_audio.py#L738">explica_audio.py:738</a><br>calls the program that speaks</li>
+          <li data-de="59.47" data-ate="64"><a href="https://github.com/cauandrade123/explica-audio/blob/ead083fdd2fd3912c747177f5e307232051ec924/skills/explica-audio/scripts/vozes.json#L5">vozes.json:5</a><br>the voice’s usual pitch</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+  <section id="instalar">
+    <div class="faixa">
+      <h2>Install in three steps</h2>
+      <p class="sub">Works on Windows, Linux and Macs with Apple silicon.</p>
+      <ol class="passos">
+      <li><div><h3>Install uv</h3><p>It runs the skill. Skip this if you have it.</p><div class="comando"><small>Mac and Linux</small><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code><button type="button" data-feito="Copied">Copy</button></div><div class="comando"><small>Windows</small><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code><button type="button" data-feito="Copied">Copy</button></div></div></li>
+      <li><div><h3>Install the skill</h3><p>In a terminal:</p><div class="comando"><code>npx skills add cauandrade123/explica-audio</code><button type="button" data-feito="Copied">Copy</button></div></div></li>
+      <li><div><h3>Get the voice</h3><p>In Claude Code. It downloads once, about 830 MB:</p><div class="comando"><code>/explica-audio setup</code><button type="button" data-feito="Copied">Copy</button></div></div></li>
+      </ol>
+      <p style="margin:36px 0 0 60px">Then just ask: <code>/explica-audio the login flow</code></p>
+    </div>
+  </section>
+  <section>
+    <div class="faixa">
+      <h2 style="margin-bottom:28px">Good to know</h2>
+      <ul class="fatos">
+      <li><h3>It runs on your computer</h3><p>No text goes to a voice service. No API key and no graphics card.</p></li>
+      <li><h3>It doesn’t say secrets</h3><p>It never opens <code>.env</code>, keys or anything git ignores, and removes what looks like a password from the speech.</p></li>
+      <li><h3>Portuguese and English</h3><p>Made for Brazilian Portuguese first, with two voices in each language.</p></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="faixa">
+    <p>Open source, MIT license. Made in Brazil by <a href="https://github.com/cauandrade123">Cauã</a>.</p>
+    <p>The voices are AI-generated. An independent project, not affiliated with Anthropic.</p>
+  </div>
+</footer>
+<script src="pagina.js"></script>
+</body>
+</html>

@@ -1,10 +1,12 @@
-# Explica Áudio 🎧
+<a href="https://cauandrade123.github.io/explica-audio/"><img src="assets/banner.png" alt="Explica Áudio: seu código explicado em voz alta, em 1 minuto. Skill para o Claude Code." width="100%"></a>
+
+# Explica Áudio
+
+**[▶ Ouça um exemplo](https://cauandrade123.github.io/explica-audio/)** · [Instalar](#instalação) · [Read in English](README.md)
+
+[![CI](https://github.com/cauandrade123/explica-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/cauandrade123/explica-audio/actions/workflows/ci.yml) [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-2238d6)](LICENSE)
 
 **Seu código explicado em voz alta, em 1 minuto.** Digite `/explica-audio fluxo de login` no Claude Code e uma voz natural te conduz pelo código, num player dentro da própria conversa: o que é, o caminho que os dados fazem e onde tomar cuidado. Quer saber mais de uma parte? É só clicar nela.
-
-[Read in English 🇺🇸](README.md)
-
-> 🎬 Demo de 60 segundos: em breve.
 
 - **Entenda código que você não escreveu**: o que a IA acabou de gerar, a feature de um colega, o repositório onde você acabou de chegar.
 - **Voz natural rodando na sua máquina**: sem chave de API e sem serviço de voz na nuvem. Depois da primeira vez, funciona offline.
@@ -14,7 +16,12 @@
 
 ## Instalação
 
-Você precisa do [uv](https://docs.astral.sh/uv/), que roda a skill (e baixa o Python, se você não tiver um), e de um computador com Windows ou Linux e processador de 2013 para cá (com AVX2):
+Você precisa do [uv](https://docs.astral.sh/uv/), que roda a skill (e baixa o Python, se você não tiver um), e de um destes computadores:
+
+- Windows ou Linux, com processador de 2013 para cá (com AVX2)
+- Mac com chip Apple e macOS 13 ou mais novo
+
+Se ainda não tem o uv:
 
 ```bash
 # macOS / Linux
@@ -125,5 +132,7 @@ Os testes usam um motor de voz falso, então não precisam de modelo, internet n
 ## Licença
 
 MIT. A voz e as bibliotecas dela mantêm as próprias licenças; veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Projeto independente, sem vínculo com a Anthropic. Claude e Claude Code são marcas da Anthropic.
 
 Feito no Brasil por [Cauã](https://github.com/cauandrade123).

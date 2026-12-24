@@ -515,7 +515,7 @@ class PackagingTest(unittest.TestCase):
         for name in ("player_mcp.py", "player.html"):
             text = SCRIPT.with_name(name).read_text(encoding="utf-8")
             self.assertIn(f'"{ea.VERSION}"', text, name)
-        self.assertEqual(found, {"0.5.1"})
+        self.assertEqual(found, {"0.6.0"})
 
     def test_the_program_has_the_version_the_script_asks_for(self):
         source = (ROOT / "motor" / "explica-voz.cpp").read_text(encoding="utf-8")
@@ -676,8 +676,7 @@ class DownloadTest(TempHome):
 class RealListTest(unittest.TestCase):
     def test_what_is_downloaded_is_fixed(self):
         self.assertRegex(ea.HUB_REVISION, r"^[0-9a-f]{40}$")
-        self.assertIn(("win32", "x64"), ea.PROGRAMS)
-        self.assertIn(("linux", "x64"), ea.PROGRAMS)
+        self.assertEqual(set(ea.PROGRAMS), {("win32", "x64"), ("linux", "x64"), ("darwin", "arm64")})
         for name, size, digest in [*ea.PROGRAMS.values(), *((n, s, d) for n, (_, s, d) in ea.MODEL_FILES.items())]:
             self.assertRegex(digest, r"^[0-9a-f]{64}$", name)
             self.assertGreater(size, 100_000, name)

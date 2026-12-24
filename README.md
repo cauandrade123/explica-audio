@@ -1,10 +1,12 @@
-# Explica Áudio 🎧
+<a href="https://cauandrade123.github.io/explica-audio/en.html"><img src="assets/banner-en.png" alt="Explica Áudio: your code, explained out loud in one minute. A skill for Claude Code." width="100%"></a>
+
+# Explica Áudio
+
+**[▶ Hear an example](https://cauandrade123.github.io/explica-audio/en.html)** · [Install](#install) · [Leia em português](README.pt-BR.md)
+
+[![CI](https://github.com/cauandrade123/explica-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/cauandrade123/explica-audio/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-2238d6)](LICENSE)
 
 **Your code, explained out loud, in one minute.** Type `/explica-audio the login flow` in Claude Code and a natural voice walks you through it, in a player right inside the chat: what it is, the path the data takes and what to be careful with. Want more on one part? Just click it.
-
-[Leia em português 🇧🇷](README.pt-BR.md)
-
-> 🎬 60-second demo: coming soon.
 
 - **Understand code you didn't write**: what the AI just generated, a teammate's feature, a repo you just joined.
 - **A natural voice that runs on your machine**: no API key and no cloud speech service; it works offline after the first run.
@@ -14,7 +16,12 @@
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/), which runs the skill (and downloads Python, if you don't have it), and a Windows or Linux computer with a processor from 2013 or later (with AVX2):
+You need [uv](https://docs.astral.sh/uv/), which runs the skill (and downloads Python, if you don't have it), and one of these computers:
+
+- Windows or Linux, with a processor from 2013 or later (with AVX2)
+- A Mac with Apple silicon and macOS 13 or later
+
+If you don't have uv yet:
 
 ```bash
 # macOS / Linux
@@ -125,3 +132,5 @@ The tests use a fake voice engine, so they need no model, network or speakers. T
 ## License
 
 MIT. The voice and its libraries keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+An independent project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.

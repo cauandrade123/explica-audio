@@ -56,7 +56,7 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 SCRIPTS_DIR = Path(__file__).resolve().parent
 LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"
 
@@ -69,10 +69,12 @@ PROGRAM_VERSION = "1.1.0"
 REPOSITORY = "https://github.com/cauandrade123/explica-audio"
 RELEASE_URL = f"{REPOSITORY}/releases/download/voz-{PROGRAM_VERSION}"
 PROGRAMS = {
-    ("win32", "x64"): ("explica-voz-windows-x64.exe", 4438528,
-                       "c02a3cb7734220ee4975cad068c72d0276ffe762b7ea58646f55ef53ab2ef421"),
+    ("win32", "x64"): ("explica-voz-windows-x64.exe", 4439040,
+                       "a91a6428f1c5c2e8e1a791b97746f964a878e72acd57731ea319150403123008"),
     ("linux", "x64"): ("explica-voz-linux-x64", 5706768,
-                       "1a2d1232c594d93f5625267194594df364f728a17098c69c9fc7037a8752f4f8"),
+                       "6c2ecd6716af629e2a3d732b44d3e9b919e0a42f78f218edf1c12e54ea2a997d"),
+    ("darwin", "arm64"): ("explica-voz-macos-arm64", 2597496,
+                          "10f2e274c69baefb6dd8db79f4c08245e2a7f35a5d56d0717794cabe43782835"),
 }
 MODEL_FILES = {     # name: (where it comes from, size, SHA-256)
     "steer.gguf": ("hub", 204960, "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c"),
