@@ -10,7 +10,7 @@
 
 The skill explaining its own code, in Portuguese ([hear it in English](https://cauandrade123.github.io/explica-audio/en.html)):
 
-https://github.com/user-attachments/assets/916e2f09-8c29-460f-a6c6-2683215237bb
+https://github.com/user-attachments/assets/c005c00e-f79f-4959-b47d-7b5a39aa4912
 
 - **Understand code you didn't write**: what the AI just generated, a teammate's feature, a repo you just joined.
 - **A natural voice that runs on your machine**: no API key and no cloud speech service; it works offline after the first run.
