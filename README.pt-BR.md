@@ -8,6 +8,8 @@
 
 **Seu código explicado em voz alta, em 1 minuto.** Digite `/explica-audio fluxo de login` no Claude Code e uma voz natural te conduz pelo código, num player dentro da própria conversa: o que é, o caminho que os dados fazem e onde tomar cuidado. Quer saber mais de uma parte? É só clicar nela.
 
+https://github.com/user-attachments/assets/916e2f09-8c29-460f-a6c6-2683215237bb
+
 - **Entenda código que você não escreveu**: o que a IA acabou de gerar, a feature de um colega, o repositório onde você acabou de chegar.
 - **Voz natural rodando na sua máquina**: sem chave de API e sem serviço de voz na nuvem. Depois da primeira vez, funciona offline.
 - **Um minuto por vez**: primeiro a ideia principal, depois você clica nas partes que quer aprofundar.
