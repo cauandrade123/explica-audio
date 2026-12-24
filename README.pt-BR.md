@@ -8,6 +8,8 @@
 
 **Seu código explicado em voz alta, em 1 minuto.** Digite `/explica-audio fluxo de login` no Claude Code e uma voz natural te conduz pelo código, num player dentro da própria conversa: o que é, o caminho que os dados fazem e onde tomar cuidado. Quer saber mais de uma parte? É só clicar nela.
 
+Aqui a skill explica o próprio código:
+
 https://github.com/user-attachments/assets/c005c00e-f79f-4959-b47d-7b5a39aa4912
 
 - **Entenda código que você não escreveu**: o que a IA acabou de gerar, a feature de um colega, o repositório onde você acabou de chegar.

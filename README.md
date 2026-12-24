@@ -8,9 +8,9 @@
 
 **Your code, explained out loud, in one minute.** Type `/explica-audio the login flow` in Claude Code and a natural voice walks you through it, in a player right inside the chat: what it is, the path the data takes and what to be careful with. Want more on one part? Just click it.
 
-The skill explaining its own code, in Portuguese ([hear it in English](https://cauandrade123.github.io/explica-audio/en.html)):
+Here the skill explains its own code:
 
-https://github.com/user-attachments/assets/c005c00e-f79f-4959-b47d-7b5a39aa4912
+https://github.com/user-attachments/assets/857358a5-4b6a-46c1-93f6-411f7e65f617
 
 - **Understand code you didn't write**: what the AI just generated, a teammate's feature, a repo you just joined.
 - **A natural voice that runs on your machine**: no API key and no cloud speech service; it works offline after the first run.
