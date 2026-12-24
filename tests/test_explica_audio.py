@@ -122,10 +122,11 @@ class MarkersTest(unittest.TestCase):
 
 class ModeTest(TempHome):
     def mode(self, entrypoint, can_play=True, **extra):
-        env = {"CLAUDE_CODE_ENTRYPOINT": entrypoint, **extra}
-        with mock.patch.dict(os.environ, env), \
+        # Whoever runs the tests may have these set in their own shell.
+        clean = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_REMOTE", "EXPLICA_AUDIO_MODO")}
+        env = {**clean, "CLAUDE_CODE_ENTRYPOINT": entrypoint, **extra}
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(ea, "player_command", return_value=["x"] if can_play else None):
-            os.environ.pop("CLAUDE_CODE_REMOTE", None)
             return ea.delivery_mode()[0]
 
     def test_modes(self):

@@ -25,7 +25,10 @@ jobs:
       EXPLICA_AUDIO_SEM_TOCAR: "1"
       EXPLICA_AUDIO_MODO: card
     steps:
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Testes do script e do servidor do player (motor falso)
+        run: uv run --python 3.12 python -m unittest discover -s tests
       - name: Instala a skill pelo skills.sh
         run: |
           npx --yes skills add cauandrade123/explica-audio --global --agent claude-code --yes

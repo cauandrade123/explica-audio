@@ -131,7 +131,7 @@ The voice already says most dev jargon right, even in Portuguese. The few terms 
 uv run python -m unittest discover -s tests -v
 ```
 
-The tests use a fake voice engine, so they need no model, network or speakers. The player tests open the player page in headless Chrome when Playwright is installed. CI runs them on Linux, macOS and Windows, and once a week it installs the skill on the three and speaks with the real voice. To work on the voice program, see [`motor/`](motor).
+The tests use a fake voice engine, so they need no model, network or speakers. The player tests open the player page in headless Chrome when Playwright is installed. CI runs them on Linux and Windows at every change. Once a week it runs them on a Mac too, installs the skill on the three systems and speaks with the real voice. To work on the voice program, see [`motor/`](motor).
 
 ## License
 
