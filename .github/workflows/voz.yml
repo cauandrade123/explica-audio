@@ -59,11 +59,18 @@ jobs:
       - name: Ouve o que foi falado
         run: |
           cat > ouvir.py <<'FIM'
-          import glob, os
+          import glob, os, wave
+          import numpy as np
           from faster_whisper import WhisperModel
+          def ler(nome):
+              with wave.open(nome) as w:
+                  taxa = w.getframerate()
+                  x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+              n = int(len(x) * 16000 / taxa)
+              return np.interp(np.arange(n) * taxa / 16000, np.arange(len(x)), x).astype(np.float32)
           modelo = WhisperModel("small", device="cpu", compute_type="int8")
           for arquivo in sorted(glob.glob(os.path.expanduser("~/.explica-audio/audios/*.wav"))):
-              trechos, info = modelo.transcribe(arquivo, beam_size=5)
+              trechos, info = modelo.transcribe(ler(arquivo), beam_size=5)
               print("OUVIDO", info.language, round(info.duration, 1), " ".join(t.text.strip() for t in trechos))
           FIM
           uv run --python 3.12 --with faster-whisper python ouvir.py
