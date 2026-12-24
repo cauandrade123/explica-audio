@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15, macos-26]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -56,6 +56,17 @@ jobs:
                   sys.exit(1)
           FIM
           uv run --python 3.12 python falar.py
+      - name: Ouve o que foi falado
+        run: |
+          cat > ouvir.py <<'FIM'
+          import glob, os
+          from faster_whisper import WhisperModel
+          modelo = WhisperModel("small", device="cpu", compute_type="int8")
+          for arquivo in sorted(glob.glob(os.path.expanduser("~/.explica-audio/audios/*.wav"))):
+              trechos, info = modelo.transcribe(arquivo, beam_size=5)
+              print("OUVIDO", info.language, round(info.duration, 1), " ".join(t.text.strip() for t in trechos))
+          FIM
+          uv run --python 3.12 --with faster-whisper python ouvir.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
