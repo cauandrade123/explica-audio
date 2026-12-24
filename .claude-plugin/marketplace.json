@@ -1,7 +1,7 @@
 {
   "name": "explica-audio",
   "owner": {
-    "name": "Cauã Andrade Conde",
+    "name": "Cauã Andrade Condé",
     "url": "https://github.com/cauandrade123"
   },
   "metadata": {
@@ -15,7 +15,7 @@
       "description": "Explains a feature, a file or your latest changes out loud, with a natural voice that runs locally.",
       "version": "0.5.1",
       "author": {
-        "name": "Cauã Andrade Conde",
+        "name": "Cauã Andrade Condé",
         "url": "https://github.com/cauandrade123"
       },
       "license": "MIT",

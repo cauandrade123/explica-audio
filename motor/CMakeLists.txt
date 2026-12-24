@@ -3,6 +3,7 @@
 #
 #   cmake -S motor -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 cmake_minimum_required(VERSION 3.19)
+set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "")       # the oldest macOS it runs on
 project(explica-voz C CXX)
 
 set(CMAKE_C_STANDARD 11)

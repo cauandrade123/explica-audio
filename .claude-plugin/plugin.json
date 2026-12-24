@@ -3,7 +3,7 @@
   "version": "0.5.1",
   "description": "Explains a feature, a file or your latest changes out loud in about one minute, with a natural voice that runs locally, in an audio player inside the chat. Made for Brazilian Portuguese, works in English too.",
   "author": {
-    "name": "Cauã Andrade Conde",
+    "name": "Cauã Andrade Condé",
     "url": "https://github.com/cauandrade123"
   },
   "homepage": "https://github.com/cauandrade123/explica-audio",

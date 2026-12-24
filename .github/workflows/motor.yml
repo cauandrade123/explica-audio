@@ -1,6 +1,7 @@
 name: Programa da voz
 
-# Builds explica-voz and the decoder file for a release. See motor/README.md.
+# Builds explica-voz for every system and the decoder file. Started by hand, it also publishes them as the release
+# voz-<version>, where the skill downloads them. See motor/README.md.
 on:
   workflow_dispatch:
   pull_request:
@@ -15,7 +16,7 @@ jobs:
     name: Linux e Windows
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y ninja-build g++-mingw-w64-x86-64-posix
       - name: Linux
         run: |
@@ -36,7 +37,7 @@ jobs:
           cp build/explica-voz pronto/explica-voz-linux-x64
           cp build-win/explica-voz.exe pronto/explica-voz-windows-x64.exe
           cd pronto && (wc -c *; sha256sum *) | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: explica-voz-linux-windows
           path: pronto/
@@ -45,15 +46,16 @@ jobs:
     name: macOS (Apple Silicon)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install ninja
       - run: |
           cmake -S motor -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
           ./build/explica-voz --versao
           mkdir pronto && cp build/explica-voz pronto/explica-voz-macos-arm64
+          otool -l build/explica-voz | grep -A3 LC_BUILD_VERSION; otool -L build/explica-voz
           cd pronto && (wc -c *; shasum -a 256 *) | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: explica-voz-macos
           path: pronto/
@@ -73,7 +75,32 @@ jobs:
           curl -fL -o zac-keep2.gguf "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/$MODELO/gguf/zac-keep2.gguf"
           mkdir pronto && build/quantize-cli zac-keep2.gguf pronto/zac-q6k.gguf q6_k
           cd pronto && (wc -c *; sha256sum *) | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: zac-q6k
           path: pronto/
+
+  release:
+    name: Release
+    if: github.event_name == 'workflow_dispatch'
+    needs: [linux-windows, macos, decodificador]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pronto
+          merge-multiple: true
+      - name: Publica voz-<versão> (uma versão nunca é trocada depois)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*VERSION = "\(.*\)";/\1/p' motor/explica-voz.cpp)
+          (cd motor/licenses && zip -q -r ../../pronto/licenses.zip .)
+          cd pronto && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          gh release create "voz-$version" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Voz $version" --notes "Arquivos que a skill baixa sozinha no \`/explica-audio setup\`. Você não precisa baixar nada daqui.
+
+          The files the skill downloads by itself. Built by [motor.yml](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/.github/workflows/motor.yml) from this commit; the licenses are in \`licenses.zip\`."
