@@ -1,0 +1,36 @@
+{
+ "thiago": {
+  "idioma": "pt",
+  "genero": "masculina",
+  "controles": {
+   "delivery.conversational": 2
+  },
+  "timbre": "2G2HvV5W3j2lwp2+3Jw3Pd7uC7/uX8W8quvgvTc+pD0ulXK+zpQPvyP+rL0oZyw9pYCxvVIlxz6N9jq/A9ZYPuzDJD5qKYs9A0KKPnJ1DT+TCww/qmK5PciPvz2bMjC+Zh7CvX4az7xVTKc+ovAQPmkppT5MFeo+bOyyPC5zer7Gyze+pEzrvJIs+L2MYkI9oi73Pn69ib1g7Vc71sYwvuyg3bu02+U9XEuzPcZGn76npOO+rnZ7PrmO1j7g4JS90uYJvtxsCL+66gc/5+cEPq84Vz+1VYU+HuClvevzmj50C4E+NIQrvT5K9j5wGVO+PCcfv1TsBb+YPla97KErvdy7tj1unAI/vrcTPzz0Tj5uPSY+LJgHvvAA+Dt/7+U+iY1DvuS2nb5gRdM9kloBv6JwDD3+T189PHjKvjwkJ74OpYC++E7XvGSl077BZOu+AL9kOfZWH74s1uG9Ps2gvnZUgb30jY4+NnXHPiksPj5Tu8I++lBivuIymb6G+8M+RtNXPcSmyz3Rc8a+OgA2PyBx6juub1u+C3M2v4mUEb6IwRC934HNPlnMh749obE+ui0fvhFv3T5OhDM+bdoGP8CqBj3YW2y+XIgVPtIWH77W3Fg9u9hLPvpUg77Rvdy+rgcPv6ocP77vQLG9Hi7uvpTRFz9KhKI9DPKAvTdDuj07N04+si80P/AkEL5ibX89XTG8vWAXRby0Hty9UDAQPGUJAD/oYR8/anUEvy/1+L29RTk+JawZPfKvxb0S7K6+8lslPkNfMT9Y1ue8hg4HP9YTV70SM7U+ItqevaX3Qr7Pnak9KAEnPlUJ3r7M+YO+EFpMPDYNU762r4Q+nKyuvJTQar3GPho+wm08vZQMDb9i4vu99HPvPTaknj7VJrs9WQdYvemDsb7ZfT2+hEh5vYlKvL0M050+fpSWPYeBAT5Ebj4+AvgKPsglAz6gz7Q71mM7PrH9qr4IwfO9XoqZu79EpT1tR5O+aCHuvIiNDDx+1CI+RiMhv9D3Gr9g93S8"
+ },
+ "leonor": {
+  "idioma": "pt",
+  "genero": "feminina",
+  "controles": {
+   "expressive.expressive": 8,
+   "mood.valence": 1,
+   "delivery.tempo": -0.2
+  },
+  "timbre": "N6loPvKpLz5sUg+/EGiTPkvOOL76gEw/mIAQP6KasT2bYha+rtOrviYG+T5YbRM/JdYuPjcVOT4gxbK+3E81PYC8/ru9MAc+ExEOPlr7e75C9oi944hKv9i/Kr1cRRQ+kIgjP8Addb5gKC290CK6PmR0Iz+alji+BfraPjRkJz6I1ag+9mCHvpHpsj1tuNs+eFl7PrQUBL+6FVC+siAbPmpcpj5MdC+98s2mPCEYpL72lNe+69JXvi/aoT6FX9W+Ba/YPu24kL7FjN4+JuSrPlgSMj9gMT69x/QjPnzQnz4Ek6C9Gq6APvgECD6nIgO/tQrfvoydGz0mXKm+DlmbvpB/lL6GtsU+avK8PebN6z26oS2+Ivl4vhF97r3kd2E+8KdvPS49/b0uPDW+OGYNvwxQyb3MYZ0+iOycvPhKXT1yA2Q+bEgRPb5knL4Efxa/PRPuPokJfr7OFtS+USOFvvLwpj6+lw8+MnTYPk/uiT6oopW9ajO8vbjrGr8qX8e8PXgxP4c5mj7Ct2u+m6XiPSmBNb++SFs9rjiEPe+PoT6j2pG+A7fvPo7gxT34WDc9BQWXPq4aVj1N5p8+70JNPhLBb79MVtm+Vbd6PjeoND6aWMO+2KOGPI6j075I0wa/xqGMPYJEUj6PWy8+A4PgPiR8hD5J7qa+oJU7PkERTz7bAp29F/gnP6gp+LyUqxW/UCuHPS4cSr6Yjpu+65uNPkA50bzZpR0/YO6pPdCOt75JjwQ9ILjePYDiYjqk3Iy9TF0TPqFp8D2KiY0+FYZxPsCp5r62xg2+W5m0PWhqOr8XKw0/lUFOPuABX73MqpY++8HivqMrcj2/gqU+pgEqPVQJCr2A3uS5CxgAP1W02T4xG5296LNZveDdUb2Wi98+Rq3PPXhb+r7MC8m9qHRCPvA5yT00kNC+ssgVvtZlsj4/DXQ+ktpHPlQ0ij3mQvs9qA9VPgMeOr24BtQ98KzAvAg0NT8lLmK/ctKwvRyouD6Bzek+yMH2vpfbEj70lZ28"
+ },
+ "wyatt": {
+  "idioma": "en",
+  "genero": "masculina",
+  "controles": {
+   "delivery.conversational": 2
+  },
+  "timbre": "mnUJvuFR1D7qt6s8mHravqC3vTvf07m+6v7ZvQDYNbix43w+o6xyvmBKVr5WgX++3NvnviaoHT6UDTc+tPdRPkwOdD5hV5k+TKFDvuAM+j0BuFC+LCXDPfytmrzuI/K+3UU7PbgFED6+74U+1BiTPrCuxj5EXha8RZ7ovqjG5jyDvuQ9+COivQV2SD+Mnya+UE5bvHYe0T6AeIi62Li7vBxRirzlcwa/rsRlvcDBgTtwSrW+nJaoPgLyND7Q5Mi9JxirvsXlZT5aGDG+zedsPt/mtz7Uy+E+BPmivndsrz5IBTm+Op5YPkpOzz72FoW+aNiVveibzjzoqCA+CkysvtAL6LzIV1a+ijwyPrYpDD9GojI+7hrNvuCgTj6NaEC+oJ6IPkIruT4+K589xmYOv64+5b7Blue+ximmPsxuD79lisi+BUuaPeyX/L47+/6+YpK9vXAqvj0WeAY/QC6NPqimub6iZrY+F7uzviMsfT4wJGg+Hh7iPJjLxD1GMw8/TtzAvgtl/b2e57++PtDMPbCiPb0/rjm+0yuXvqm/iz6pB90+ytyBvrxUIr+L87O+dd49Pxx1pL0oCxM/gJb1vtyWvr0lwDK/ySjjvi65DL6eKh+/PH+cvb61jz1kO0I+jeDsPqIzgj548wS/10gPvwJ7Bz+LaBE+dFX7PPCcOr7me7o+dvGHvYITwj7ALeK64fRavh5Pgr/0Co69OTOHPh6lhL4WoqY+eMvQvq7GxD1r+pc+zE1BvW3eVD5VWde9FHQbP/fv+Ly+0Cu9W+KRPvfJ2z0Noco+dsEbvxGSBL+tjFy+oghSPexCrL3Uwdi9cuUJvjRYGb5I2z2+rRkbvniohb5BH9++ERpUPkpXIb4Elim+OrPkPkZUgj6sPEQ/nOgiv4aLpj7q6sw+fLPQvH7cCj8SPWW+qDb3vlJqTT0pmDW+Ay4evkNK/r7gAu07vIurPrbdpD72oTQ+cqGYvsjr/zz8zW69yERmPpqpuj526yw/diHVvjAgGr13nDI9"
+ },
+ "savannah": {
+  "idioma": "en",
+  "genero": "feminina",
+  "controles": {
+   "delivery.conversational": 2
+  },
+  "timbre": "oAj/PucIwT6vOr89RNSmvqaxmD6+ses+1oQZPpS5Ab/yUZ4+4k6lPvjGT72k3a4+fgMdPmgDWjy1zoi+9mljPvq4Yr6fWua8Bu/ePsrUBb941Zc8tNvwvrB9Oj4GYN8+6oWDPuXtnz4V+RC+KmIEvX6tK76bTOO98ECMO5xhnT5vwUs+9AbTPJ4VDL6FS8I+7IYdP8Vlnz6Ut/y9v8Mbvp6/qb4qiic+OKn4Podf5T4cTSa+X2ttvnlm5D78l7+8gkr4Pn4h0L3geVY+IF1UPuYvj74c2vg+TplPPQhNmjxLD5O+XgQFv8AytD5YCCs+0IOpvTrqqz5Txve90O8GvFCZMr92OsI+8KUMPXN2t76raOm+cPu4PLBrcrsozVu+bTeovozwbD6Pfa69riCjvuQml77Gf5a9+xnavm7QHb6aVlk+lqPXPvKfjL6quGK+jFuzvlq6Cr6sv509UEe4PhASjz0DPAE+w/axvg1ruz2YlIC93+t2PtSPKb9AWBq8QXLMvar81j7Jyw8+osDOPkVvOj5Ki3++3h2UPACSwDusMIW9mgaoPjJTJT862fC9hlgAP+Vr6D7i9Y49S1JqPhDBm7y4Dys/dPozPk6z4L6eHG0+s2eqvtSRZb7I5rQ85GDavXmL7b5o3FG+esqjPaxF0T72KAK+cqd8vp5ehLwQVJw7bv4GPx4HJz7TPDo+dHcHP076nz7EzEA9ybOGPhYgvT2JoF6+UwAcPw3qeD0YjKc+ZSORvTiejz62Kd88FbjhviuFaz+0hvA+0sB3PoDHBz/nk4K+Qq9dPpDJq75kDza9DLC9viqAuj46zYY+EmALv0ZLJD7IdV+9sEVMv5Zvvr6Ot9G8QpsTvp5g0T2KBhI/nTjKPvitVz0WW/Q9oQfePeYA9r03ujW+OlcMPu4Omj1svF29ZGQOvTT2U72Mqts8XNraPpRUgjzQRYe9rDKjvLxt8j56jBq+aLbuuz3Kmr5UKxK/sKUTvo/C+j1NQcq9rDskvtPc8r55fgo/"
+ }
+}

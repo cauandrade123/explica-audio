@@ -1,23 +1,24 @@
 # Third-party notices
 
-Explica Áudio's own code, prompts and pronunciation list are MIT-licensed (see `LICENSE`).
+Explica Áudio's own code, prompts and word list are MIT-licensed (see `LICENSE`).
 
-The repository does **not** bundle any voice model or speech library. On first use, `explica_audio.py`
-installs the libraries into a private environment on the user's machine (`~/.explica-audio/venv`) and
-downloads the voice itself from huggingface.co. To save space it then deletes parts the voice never loads:
-test suites and ONNX Runtime's offline tools. Each one keeps its own license:
+The first time it is used, the skill downloads the voice to `~/.explica-audio`. The voice is made of other people's work,
+and each part keeps its own license. The full texts are in [`motor/licenses/`](https://github.com/cauandrade123/explica-audio/tree/main/motor/licenses).
 
-| Component | What it does here | License |
-| --- | --- | --- |
-| [Supertonic 3 model](https://huggingface.co/Supertone/supertonic-3) (Supertone) | The voice, in Portuguese and English | OpenRAIL-M, with use restrictions |
-| [supertonic](https://pypi.org/project/supertonic/) (Supertone) | Runs the model from Python | MIT |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs neural networks on the CPU | MIT |
-| [NumPy](https://numpy.org) | Audio arrays | BSD-3-Clause |
-| [lameenc](https://github.com/chrisstaite/lameenc) (LAME) | Writes the small MP3 used by the in-chat player | LGPL-3.0-or-later |
+| What | Who made it | Where it is used | License |
+| --- | --- | --- | --- |
+| [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini), the voice model | Zyphra | `backbone-ptq.gguf`, `steer.gguf`, `zac-q6k.gguf` | Apache-2.0 |
+| [ZONOS3-Mini](https://github.com/Zyphra/ZONOS3-Mini), the code that runs it, and its default voices (`vozes.json`) | Zyphra | `explica-voz` and this skill | MIT |
+| [ggml](https://github.com/ggml-org/ggml) | the ggml authors | `explica-voz` | MIT |
+| [LAME](https://lame.sourceforge.io), which writes the MP3 | the LAME developers | `explica-voz` | LGPL-2.0-or-later |
+| [pocketfft](https://gitlab.mpcdf.mpg.de/mtr/pocketfft) | Max-Planck-Society | `explica-voz` | BSD-3-Clause |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | Niels Lohmann | `explica-voz` | MIT |
 
-The license of the voice allows free use, commercial use included, within the restrictions in its
-Attachment A. Among other things, it forbids using the voice to deceive, impersonate or harm people, and it
-asks that published audio be identified as machine-generated. Its full text is downloaded with the voice, to
-`~/.explica-audio/modelos/supertonic-3/LICENSE`.
+What was changed:
 
-If you redistribute a bundle that includes any of these, follow their licenses.
+- `zac-q6k.gguf` is ZONOS3-Mini's own `zac-keep2.gguf` in a smaller number format (q6_k), converted with ZONOS3-Mini's
+  `quantize-cli`. Nothing else in it is different.
+- `explica-voz` uses the sources of ZONOS3-Mini, ggml and LAME as they are, at the versions fixed in `motor/CMakeLists.txt`.
+  Anyone can change LAME, or any other part, and build the program again: `motor/README.md` shows how.
+
+The voices are AI-generated. If you publish a recording, say so, and don't use it to deceive anyone or to pass for someone.

@@ -10,11 +10,11 @@
 - **A natural voice that runs on your machine**: no API key and no cloud speech service; it works offline after the first run.
 - **One minute at a time**: the main idea first, then you click the parts you want to go deeper on.
 - **Light on context**: a subagent reads the code, and your conversation only gets a short summary.
-- **Made for Brazilian Portuguese**, with a pronunciation list for dev jargon. English works too.
+- **Made for Brazilian Portuguese**, and it says the English jargon right in the middle of it. English works too.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/), which installs the voice engine for you (and Python, if you don't have 3.10 to 3.13):
+You need [uv](https://docs.astral.sh/uv/), which runs the skill (and downloads Python, if you don't have it), and a Windows or Linux computer with a processor from 2013 or later (with AVX2):
 
 ```bash
 # macOS / Linux
@@ -33,12 +33,12 @@ npx skills add cauandrade123/explica-audio
 /explica-audio setup
 ```
 
-`setup` downloads the voice once (about 430 MB) and asks whether it may register the player in your Claude Code. The player is a small local server whose only job is to show the audio in the chat. It appears from the next session on. Everything lives in `~/.explica-audio`, with no PyTorch.
+`setup` downloads the voice once (about 830 MB) and asks whether it may register the player in your Claude Code. The player is a small local server whose only job is to show the audio in the chat. It appears from the next session on. Everything lives in `~/.explica-audio`, with no PyTorch and no graphics card.
 
 <details>
 <summary>Other ways to install</summary>
 
-- **Claude Code plugin**: `/plugin marketplace add cauandrade123/explica-audio`, then `/plugin install explica-audio@explica-audio`. It brings the player and downloads the voice in the background, about 430 MB, the first time a session starts (the `EXPLICA_AUDIO_SEM_PREPARO=1` variable turns that off). The command may show up as `/explica-audio:explica-audio`. Some versions of the app are reported not to show players that come from plugins; if that happens to you, use skills.sh.
+- **Claude Code plugin**: `/plugin marketplace add cauandrade123/explica-audio`, then `/plugin install explica-audio@explica-audio`. It brings the player and downloads the voice in the background, about 830 MB, the first time a session starts (the `EXPLICA_AUDIO_SEM_PREPARO=1` variable turns that off). The command may show up as `/explica-audio:explica-audio`. Some versions of the app are reported not to show players that come from plugins; if that happens to you, use skills.sh.
 - **By hand**: copy `skills/explica-audio` into `~/.claude/skills/` and run `/explica-audio setup`.
 
 </details>
@@ -57,7 +57,7 @@ npx skills add cauandrade123/explica-audio
 | `/explica-audio <what>` | Explains a feature or flow, a file or function, or your latest changes, in about one minute. Then it offers 2 or 3 parts to go deeper on. |
 | `/explica-audio parar` | Stops the audio on the speakers. |
 | `/explica-audio repetir` | Shows the last explanation again. |
-| `/explica-audio vozes` | Plays a sample of the ten voices. Choose with `/explica-audio vozes M3`. |
+| `/explica-audio vozes` | Plays a sample of each voice. Choose with `/explica-audio vozes Savannah`. |
 | `/explica-audio velocidade 0.9` | Changes how fast it speaks (0.7 to 2; the default is 1). |
 | `/explica-audio setup` | Installs or repairs the voice and the player. |
 
@@ -75,9 +75,9 @@ Detection is automatic. To set it by hand, use the `EXPLICA_AUDIO_MODO` environm
 
 1. You run `/explica-audio <target>`.
 2. A Sonnet subagent reads only the code it needs and writes a one-minute narration for the ear: what it is, the path the data takes and the main pitfall. It also returns `file:line` markers and the parts you can go deeper on.
-3. `explica_audio.py` strips code, URLs and anything that looks like a secret, fixes how dev jargon is pronounced and runs the voice model on your CPU.
+3. `explica_audio.py` strips code, URLs and anything that looks like a secret, and hands the text to the voice, which runs on your CPU.
 4. Every marker is checked against your files, and markers that don't match are dropped.
-5. The voice speaks several sentences at a time, so the intonation comes out natural, and several parts at once, so you wait less. The pauses that it would drag out are shortened.
+5. The voice speaks the whole text in one go, so the intonation comes out natural, and the sound is put together while it is still speaking, so you wait less. The model itself tells which word it is reading: if it skips a stretch or gets stuck, that take is redone on its own. Long pauses are shortened.
 6. You get the in-chat player or the speakers, with the markers on screen.
 
 ## Privacy and safety
@@ -89,22 +89,23 @@ Detection is automatic. To set it by hand, use the `EXPLICA_AUDIO_MODO` environm
 
 ## The voice
 
-It is [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), by Supertone, running on your CPU. We picked it by ear, in blind tests in Portuguese against smaller local voices, because it sounded the most natural. That is why the first run is big: 400 MB for the voice and about 30 MB of libraries. If you have no Python 3.10 to 3.13, uv downloads one too (~25 MB). Installed, it takes about 490 MB on Windows.
+It is [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini), by Zyphra, running on your CPU. We picked it by ear, comparing several local voices in Portuguese, because it was the one that sounded most like a person talking. That is why the first run is big: about 830 MB. After that, 1 minute of audio is ready in about 12 seconds (measured on a Ryzen 7 5700G, without the graphics card).
 
-There are ten voices, `F1` to `F5` (women) and `M1` to `M5` (men), and all of them speak Portuguese and English. The default is `F2`.
+There are two voices per language: Thiago and Leonor in Portuguese, Wyatt and Savannah in English. The defaults are Thiago and Wyatt. All of them are AI-generated; if you publish one of the recordings, say so.
 
-The voice has its own license, [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). It is free to use, also at work, but not to deceive, impersonate or harm anyone. If you publish one of the recordings, say that the voice is AI-generated.
+What makes the voice speak is `explica-voz`, a small program written for this project, with nothing else to install. Its source is in [`motor/`](motor), and the skill checks the fingerprint (SHA-256) of everything it downloads before using it.
 
-The jargon pronunciation list lives in `skills/explica-audio/scripts/lexico_pt_br.json`; add your own words in `~/.explica-audio/lexico.json`.
+The voice already says most dev jargon right, even in Portuguese. The few terms it gets wrong are in `skills/explica-audio/scripts/lexico_pt_br.json`; add your own in `~/.explica-audio/lexico.json`.
 
 ## Troubleshooting
 
-- **The voice won't download**: it comes from huggingface.co, and some company networks block that site. You can point `HF_ENDPOINT` at a Hugging Face mirror. If the connection drops, the next `setup` resumes the download.
+- **The voice won't download**: it comes from huggingface.co and github.com, and some company networks block those sites. You can point `HF_ENDPOINT` and `EXPLICA_AUDIO_ESPELHO` at mirrors. If the connection drops, the next `setup` resumes the download.
+- **Your antivirus doesn't like `explica-voz`**: it is new and has no paid signature, so some antivirus programs are wary of it. Allow the file, or build your own with the instructions in [`motor/`](motor).
 - **The player doesn't show up**: open a new session after `setup` and check in `/mcp` that the `explica-audio-player` server is connected (with the plugin, it is called `player`). Its log is `~/.explica-audio/player-mcp.log`.
 - **How did the background install go?**: `~/.explica-audio/instalacao.json` has the phase, the timings and the last error.
 - **No sound on Linux**: install a player such as `pulseaudio-utils`, `pipewire` or `alsa-utils` (`paplay`, `pw-play` or `aplay`).
 - **A word sounds wrong in Portuguese**: write how it should sound in `~/.explica-audio/lexico.json`, for example `{"nginx": "êndjin éks"}`.
-- **Start over**: delete `~/.explica-audio/venv` and run `/explica-audio setup`.
+- **Start over**: delete `~/.explica-audio/programa` and `~/.explica-audio/modelos` and run `/explica-audio setup`.
 - **Uninstall**: run `claude mcp remove --scope user explica-audio-player` and delete `~/.explica-audio` and the skill folder.
 
 ## Roadmap
@@ -116,11 +117,11 @@ The jargon pronunciation list lives in `skills/explica-audio/scripts/lexico_pt_b
 ## Contributing
 
 ```bash
-uv run --with numpy python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
 
-The tests use a fake voice engine, so they need no model, network or speakers. The player tests open the player page in headless Chrome when Playwright is installed. CI runs them on Linux, macOS and Windows, plus a smoke test with the real voice.
+The tests use a fake voice engine, so they need no model, network or speakers. The player tests open the player page in headless Chrome when Playwright is installed. CI runs them on Linux, macOS and Windows, plus a smoke test with the real voice on Linux and Windows. To work on the voice program, see [`motor/`](motor).
 
 ## License
 
-MIT. The voice and the libraries keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. The voice and its libraries keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

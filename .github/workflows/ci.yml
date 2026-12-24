@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Testes do script e do servidor do player (motor falso, sem rede)
-        run: uv run --python 3.12 --with numpy python -m unittest discover -s tests -v
+        run: uv run --python 3.12 python -m unittest discover -s tests -v
       - name: Player no Chrome sem janela (só no Linux, usa o Chrome do runner)
         if: runner.os == 'Linux'
         run: uv run --python 3.12 --with playwright python -m unittest tests.test_player -v
 
-  # Installs the real voice and speaks one sentence on each system. It downloads 430 MB, so
-  # not on pull requests. Informational: it never blocks a release (it depends on Hugging Face).
+  # Downloads the real voice (830 MB) and speaks one sentence on each system, so not on pull requests.
+  # Informational: it never blocks a release (it depends on Hugging Face).
   voz:
     name: Voz de verdade (${{ matrix.os }})
     needs: testes
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       EXPLICA_AUDIO_HOME: ${{ runner.temp }}/explica-audio
@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: Setup (instala o motor e baixa a voz; mostra tempos e espaço em disco)
+      - name: Setup (baixa a voz; mostra tempos e espaço em disco)
         shell: bash
         run: uv run --script skills/explica-audio/scripts/explica_audio.py setup --sem-audio | tee setup.json
       - name: Narração de teste em português

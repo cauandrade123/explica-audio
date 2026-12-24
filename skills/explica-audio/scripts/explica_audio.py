@@ -5,46 +5,47 @@
 # ///
 """Explica Áudio: turns an explanation of your code into natural speech.
 
-This script uses only the Python standard library. The voice engine lives in a
-private virtual environment (~/.explica-audio/venv) that it creates with uv and
-drives through motor_tts.py, so installing the skill never needs pip. The voice
-itself is downloaded here too, in parallel with the libraries.
+This script uses only the Python standard library. The voice is a separate program, explica-voz (its
+source is in motor/), that runs on the CPU. The first time, this script downloads the program and the
+voice model to ~/.explica-audio; after that nothing leaves the machine.
 
 Every command prints one JSON object on stdout, except `preparar` and
 `setup --fundo`, which print nothing:
 
-  info                         state: ready, installing, delivery mode, voice
-  setup [--sem-audio]          install the voice, then say hello
+  info                         state: ready, installing, delivery mode, voices
+  setup [--sem-audio]          download the voice, then say hello
   player [--registrar]         is the in-chat player registered in Claude Code? With
                                --registrar, register it (only after the user said yes)
-  preparar                     start the install in the background and return at once
+  preparar                     start the download in the background and return at once
                                (the plugin's SessionStart hook runs it)
   narrar [--sem-tocar]         read the narration JSON on stdin, synthesize, play or hand over
   parar                        stop what is playing on the speakers
   repetir [--tocar]            hand over (or play) the last explanation again
-  vozes [nome]                 one sample per voice, all in one audio; with a name, choose it
+  vozes [nome]                 a sample of each voice, all in one audio; with a name, choose it
   velocidade [numero]          show or change how fast it speaks
 
 Environment: EXPLICA_AUDIO_HOME (data folder), EXPLICA_AUDIO_MODO (card|tocar|ambos),
 EXPLICA_AUDIO_MOTOR=falso (a quiet tone instead of speech, for tests),
-EXPLICA_AUDIO_SEM_TOCAR=1, EXPLICA_AUDIO_SEM_PREPARO=1 (no background install),
-HF_ENDPOINT (a Hugging Face mirror).
+EXPLICA_AUDIO_SEM_TOCAR=1, EXPLICA_AUDIO_SEM_PREPARO=1 (no background download),
+EXPLICA_AUDIO_PROGRAMA (your own build of explica-voz), HF_ENDPOINT (a Hugging Face mirror),
+EXPLICA_AUDIO_ESPELHO (a mirror of the files that come from GitHub).
 """
 from __future__ import annotations
 
 import argparse
 import array
+import hashlib
 import http.client
 import json
 import math
 import os
+import platform
 import re
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import unicodedata
@@ -55,68 +56,50 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 SCRIPTS_DIR = Path(__file__).resolve().parent
-ENGINE_SCRIPT = SCRIPTS_DIR / "motor_tts.py"
 LEXICON_FILE = SCRIPTS_DIR / "lexico_pt_br.json"
 
-# The engine runs in its own venv. Any Python 3.10 to 3.13 already on the machine will do,
-# so uv only downloads one when there is none. supertonic comes without its declared
-# dependencies: the ones left out are for downloading the model and saving files, which
-# happen here instead.
-ENGINE_PYTHON = ">=3.10,<3.14"
-ENGINE_DEPS = ["onnxruntime>=1.20.1", "numpy>=2.0.2", "lameenc>=1.8"]
-ENGINE_NODEPS = ["supertonic==1.3.1"]
-ENGINE_SPEC = {"deps": ENGINE_DEPS, "nodeps": ENGINE_NODEPS, "python": ENGINE_PYTHON, "poda": 1}
-
-# The voice: one model for every language it speaks, at a fixed version, with the size of each file.
-MODEL_REPO = "Supertone/supertonic-3"
-MODEL_REVISION = "724fb5abbf5502583fb520898d45929e62f02c0b"
-MODEL_FILES = {
-    "LICENSE": 15007,
-    "onnx/tts.json": 8253,
-    "onnx/unicode_indexer.json": 277676,
-    "onnx/duration_predictor.onnx": 3700147,
-    "onnx/text_encoder.onnx": 36416150,
-    "onnx/vocoder.onnx": 101424195,
-    "onnx/vector_estimator.onnx": 256534781,
-    "voice_styles/F1.json": 292046,
-    "voice_styles/F2.json": 292423,
-    "voice_styles/F3.json": 290794,
-    "voice_styles/F4.json": 291808,
-    "voice_styles/F5.json": 291479,
-    "voice_styles/M1.json": 291748,
-    "voice_styles/M2.json": 292055,
-    "voice_styles/M3.json": 290198,
-    "voice_styles/M4.json": 291522,
-    "voice_styles/M5.json": 291469,
+# What is downloaded, at fixed versions: (file name, size, SHA-256).
+# The model is ZONOS3-Mini, from Hugging Face. The part of it that makes the sound comes from this project's
+# releases, in a smaller format, together with the program that runs everything.
+HUB_REPO = "Zyphra/ZONOS3-Mini"
+HUB_REVISION = "8843977b1f3340c2bd8d7082692809ad5189e33c"
+PROGRAM_VERSION = "1.0.0"
+REPOSITORY = "https://github.com/cauandrade123/explica-audio"
+RELEASE_URL = f"{REPOSITORY}/releases/download/voz-{PROGRAM_VERSION}"
+PROGRAMS = {
+    ("win32", "x64"): ("explica-voz-windows-x64.exe", 4434432,
+                       "4c662d8afa493f4129155c972b5756461597fb4ca85432604285abc141c392d6"),
+    ("linux", "x64"): ("explica-voz-linux-x64", 5702672,
+                       "25118f2ea6ee3254b4d5ed488aeb9bbc2915bbb0a96e3087daea6daa5e1bc276"),
 }
-VOICES = ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")      # women, men
-DEFAULT_VOICE = "F2"                             # the most natural one in our listening tests
-DEFAULTS = {"velocidade": 1.0, "voz": DEFAULT_VOICE}
-SLOWEST, FASTEST = 0.7, 2.0                      # what the voice accepts
+MODEL_FILES = {     # name: (where it comes from, size, SHA-256)
+    "steer.gguf": ("hub", 204960, "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c"),
+    "zac-q6k.gguf": ("release", 165316448, "c11c1b45550301d3e1bbdb15eb1ca5b4ee642ca050349346d2aa88c72635c409"),
+    "backbone-ptq.gguf": ("hub", 663150624, "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"),
+}
+
+# Each voice speaks one language: {name: {idioma, genero, controles, timbre}}.
+VOICES = json.loads((SCRIPTS_DIR / "vozes.json").read_text(encoding="utf-8"))
+DEFAULT_VOICES = {"pt": "thiago", "en": "wyatt"}      # Thiago won our listening tests in Portuguese
+DEFAULT_SPEED, SLOWEST, FASTEST = 1.0, 0.7, 2.0
+SEED = 1                                         # the same text always sounds the same
 AUDIO_DAYS = 7                                   # older recordings are deleted
-PART_CHARS = 300                                 # the voice speaks up to this much in one go
-PAUSE_SENTENCE, PAUSE_PARAGRAPH = 0.27, 0.42     # seconds at speed 1.0; slower speech pauses longer
+PIECE_CHARS = 1500                               # about a minute and a half: more than this is spoken in pieces
+PAUSE_PIECES, PAUSE_SAMPLES = 0.45, 0.8          # seconds of silence between them
 PLAYER_NAME = "explica-audio-player"
 PLAYER_SCRIPT = SCRIPTS_DIR / "player_mcp.py"
 
 SAMPLE_TEXT = {
-    "pt": "Oi! Esta rota recebe o login, confere o token e salva a sessão no banco. Gostou de mim?",
-    "en": "Hi! This route takes the login, checks the token and saves the session. Do you like my voice?",
+    "pt": "Oi! Eu sou {} {}. Esta rota recebe o login, confere o token e salva a sessão no banco.",
+    "en": "Hi! I'm {1}. This route takes the login, checks the token and saves the session.",
 }
 HELLO_TEXT = {
     "pt": "Oi! A Explica Áudio está pronta. Quando quiser, é só pedir uma explicação do seu código.",
     "en": "Hi! Explica Audio is ready. Whenever you want, just ask me to explain your code.",
 }
-VOICE_NAMES = {       # how a sample says its own name: "Voz efe dois."
-    "pt": ("Voz {}.", {"F": "efe", "M": "eme"}, ("um", "dois", "três", "quatro", "cinco")),
-    "en": ("Voice {}.", {"F": "F", "M": "M"}, ("one", "two", "three", "four", "five")),
-}
 SECRET_WORDS = {"pt": "um valor secreto", "en": "a secret value"}
-UV_HINT = ("Instale o uv (macOS/Linux: curl -LsSf https://astral.sh/uv/install.sh | sh · Windows: "
-           "powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\") "
-           "e rode /explica-audio setup.")
 
 # Card-capable hosts show an audio player in the chat (the player MCP app, or a file card);
 # the terminal and the IDE panels can't, so there the audio plays on the speakers instead.
@@ -144,20 +127,13 @@ def audio_dir() -> Path:
     return home() / "audios"
 
 
-def models_dir() -> Path:
-    return home() / "modelos"
-
-
 def model_dir() -> Path:
-    return models_dir() / "supertonic-3"
+    return home() / "modelos" / "zonos3"
 
 
-def venv_dir() -> Path:
-    return home() / "venv"
-
-
-def venv_python() -> Path:
-    return venv_dir() / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+def program_path() -> Path:
+    own = os.environ.get("EXPLICA_AUDIO_PROGRAMA")
+    return Path(own) if own else home() / "programa" / f"explica-voz-{PROGRAM_VERSION}{'.exe' if sys.platform == 'win32' else ''}"
 
 
 def status_path() -> Path:
@@ -179,11 +155,16 @@ def write_json(path: Path, data) -> None:
 
 
 def load_config() -> dict:
+    """Speed, and one voice per language. Whatever makes no sense goes back to the default."""
     stored = read_json(home() / "config.json", {})
-    config = {key: stored.get(key, default) for key, default in DEFAULTS.items()}
-    if config["voz"] not in VOICES:
-        config["voz"] = DEFAULT_VOICE
-    return config
+    speed, chosen = stored.get("velocidade"), stored.get("vozes")
+    if not isinstance(speed, (int, float)) or not SLOWEST <= speed <= FASTEST:
+        speed = DEFAULT_SPEED
+    voices = dict(DEFAULT_VOICES)
+    for language, name in (chosen if isinstance(chosen, dict) else {}).items():
+        if language in voices and VOICES.get(name, {}).get("idioma") == language:
+            voices[language] = name
+    return {"velocidade": speed, "vozes": voices}
 
 
 def save_config(config: dict) -> None:
@@ -343,36 +324,17 @@ def write_tone(path: Path, seconds: float, rate: int = 24000) -> None:
         out.writeframes(tone(seconds, rate))
 
 
-def write_fake_speech(path: Path, segments: list[dict], speed: float, rate: int = 24000) -> None:
-    """One tone per part, with the same pauses real speech would get."""
+def write_fake_speech(path: Path, texts: list[str], speed: float, silence: float, rate: int = 24000) -> None:
+    """One tone per text, about as long as real speech."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(rate)
-        for segment in segments:
-            out.writeframes(tone(max(0.4, len(segment["texto"].split()) / 2.5 / speed), rate))
-            out.writeframes(b"\0\0" * int(float(segment.get("pausa") or 0) * rate))
-
-
-def concat_wavs(paths: list[Path], target: Path, gap_s: float = 0.8) -> Path | None:
-    """Join WAVs with the same format, with a short silence between them."""
-    if not paths:
-        return None
-    with wave.open(str(paths[0]), "rb") as first:
-        params = first.getparams()
-    silence = b"\0" * int(gap_s * params.framerate) * params.sampwidth * params.nchannels
-    with wave.open(str(target), "wb") as out:
-        out.setparams(params)
-        for index, path in enumerate(paths):
-            with wave.open(str(path), "rb") as part:
-                if (part.getframerate(), part.getsampwidth(), part.getnchannels()) != \
-                        (params.framerate, params.sampwidth, params.nchannels):
-                    return None
-                if index:
-                    out.writeframes(silence)
-                out.writeframes(part.readframes(part.getnframes()))
-    return target
+        for index, text in enumerate(texts):
+            if index:
+                out.writeframes(b"\0\0" * int(silence * rate))
+            out.writeframes(tone(max(0.4, len(text.split()) / 2.5 / speed), rate))
 
 
 def format_duration(seconds: float) -> str:
@@ -432,14 +394,23 @@ def strip_markup(text: str) -> str:
     text = re.sub(r"[*_~#|]+", " ", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r" +([,.;:!?])", r"\1", text)
-    text = re.sub(r"\s*\n\s*", "\n", text)
+    text = re.sub(r"\s*\n\s*", "\n\n", text)
     return text.strip()
 
 
+def split_names(text: str) -> str:
+    """getUserById -> get User By Id, the way someone would say it."""
+    return re.sub(r"\b[a-z][a-z0-9]*[A-Z]\w*", lambda m: re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", m.group()), text)
+
+
 def load_lexicon() -> dict[str, str]:
-    lexicon = {k.lower(): v for k, v in read_json(LEXICON_FILE, {}).items() if not k.startswith("_")}
-    lexicon.update({k.lower(): v for k, v in read_json(home() / "lexico.json", {}).items()
-                    if not k.startswith("_")})
+    """The few terms the voice gets wrong, plus the user's own list, which wins."""
+    lexicon = {}
+    for source in (LEXICON_FILE, home() / "lexico.json"):
+        entries = read_json(source, {})
+        for term, spoken in entries.items() if isinstance(entries, dict) else ():
+            if isinstance(spoken, str) and not term.startswith("_"):
+                lexicon[split_names(term).lower()] = spoken
     return lexicon
 
 
@@ -451,42 +422,42 @@ def apply_lexicon(text: str, lexicon: dict[str, str]) -> str:
     return pattern.sub(lambda m: lexicon[m.group(0).lower()], text)
 
 
+def say_hours(match: re.Match) -> str:
+    hours, minutes = match.group(1), match.group(2) or match.group(3)
+    word = "hora" if hours in ("1", "01") else "horas"
+    if minutes in (None, "00"):
+        return f"{hours} {word}"
+    return f"{hours} {word} e {minutes}" if "h" in match.group() else f"{hours} e {minutes}"
+
+
 def speech_text(text: str, language: str) -> tuple[str, int]:
+    """What the voice reads: no markup, no secrets, and the few things it stumbles on written out.
+    Returns (text, how many secrets were left out)."""
     spoken, secrets = redact_secrets(strip_markup(text), language)
+    spoken = split_names(spoken)
+    spoken = re.sub(r"(?<![\w.,)\]-])-(?=\d)", "minus " if language == "en" else "menos ", spoken)
     if language == "pt":
         spoken = apply_lexicon(spoken, load_lexicon())
+        spoken = re.sub(r"\b(\w+)\.js\b", r"\1 jota esse", spoken)
+        spoken = re.sub(r"(?<![\w:])(\d{1,2})(?:h(\d{2})?|:([0-5]\d))(?![\w:])", say_hours, spoken)
     return spoken, secrets
 
 
-def split_paragraph(text: str) -> list[str]:
-    """Whole sentences, in parts of a similar size of up to PART_CHARS. Bigger parts sound more
-    natural than single sentences, and parts are spoken at the same time."""
-    sentences = re.split(r"(?<=[.!?…])\s+", text)
-    parts = [text]
-    for count in range(min(-(-len(text) // PART_CHARS), len(sentences)), len(sentences) + 1):
-        groups, position = [[] for _ in range(count)], 0
+def speech_pieces(text: str) -> list[str]:
+    """The whole text in one piece, so the intonation runs across paragraphs. Only a very long one is
+    divided, between sentences, into pieces of a similar size."""
+    sentences = re.findall(r"\S.*?(?:[.!?…](?=\s)|$)\s*", text.strip(), re.S)
+    total = max(1, len(text.strip()))
+    for count in range(-(-total // PIECE_CHARS), len(sentences) + 1):
+        pieces, position = [""] * count, 0
         for sentence in sentences:
             middle = position + len(sentence) / 2
-            groups[min(count - 1, int(middle * count / len(text)))].append(sentence)
-            position += len(sentence) + 1
-        parts = [" ".join(group) for group in groups if group]
-        if max(map(len, parts)) <= PART_CHARS:
-            break
-    return parts
-
-
-def speech_segments(text: str, speed: float = 1.0) -> list[dict]:
-    """The spoken text in parts, each with the silence that follows it."""
-    segments = []
-    for paragraph in (p.strip() for p in text.split("\n")):
-        if paragraph:
-            segments += [{"texto": part, "pausa": PAUSE_SENTENCE} for part in split_paragraph(paragraph)]
-            segments[-1]["pausa"] = PAUSE_PARAGRAPH
-    for segment in segments:
-        segment["pausa"] = round(segment["pausa"] / max(0.5, float(speed or 1.0)), 3)
-    if segments:
-        segments[-1]["pausa"] = 0.0
-    return segments
+            pieces[min(count - 1, int(middle * count / total))] += sentence
+            position += len(sentence)
+        pieces = [piece.strip() for piece in pieces if piece.strip()]
+        if max(map(len, pieces)) <= PIECE_CHARS:
+            return pieces
+    return [sentence.strip() for sentence in sentences]
 
 
 def slugify(text: str) -> str:
@@ -548,9 +519,27 @@ def validate_markers(items: list, root: Path) -> list[dict]:
 
 # ---- downloads ---------------------------------------------------------------------------
 
-def model_url(name: str) -> str:
-    endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
-    return f"{endpoint}/{MODEL_REPO}/resolve/{MODEL_REVISION}/{urllib.parse.quote(name)}"
+def processor() -> str:
+    name = platform.machine().lower()
+    return {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64"}.get(name, name)
+
+
+def needed_files() -> list[tuple[str, Path, int, str]]:
+    """Everything the voice needs: (address, where it goes, size, SHA-256), small files first."""
+    hub = f"{(os.environ.get('HF_ENDPOINT') or 'https://huggingface.co').rstrip('/')}/{HUB_REPO}/resolve/{HUB_REVISION}/gguf"
+    release = (os.environ.get("EXPLICA_AUDIO_ESPELHO") or RELEASE_URL).rstrip("/")
+    files = []
+    if not os.environ.get("EXPLICA_AUDIO_PROGRAMA"):
+        build = PROGRAMS.get((sys.platform, processor()))
+        if not build:
+            raise UserError(f"ainda não há um programa de voz pronto para este computador ({sys.platform}, {processor()})",
+                            f"Dá para compilar o seu com {REPOSITORY}/tree/main/motor e apontar a variável "
+                            "EXPLICA_AUDIO_PROGRAMA para ele.")
+        name, size, digest = build
+        files.append((f"{release}/{name}", program_path(), size, digest))
+    for name, (source, size, digest) in MODEL_FILES.items():
+        files.append((f"{hub if source == 'hub' else release}/{name}", model_dir() / name, size, digest))
+    return files
 
 
 def has_size(path: Path, size: int) -> bool:
@@ -560,8 +549,16 @@ def has_size(path: Path, size: int) -> bool:
         return False
 
 
-def fetch(url: str, target: Path, size: int, progress=lambda done: None, attempts: int = 3) -> int:
-    """Download a file of a known size once, atomically, resuming a partial one. Returns the bytes downloaded."""
+def digest_of(path: Path) -> str:
+    total = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(1 << 22):
+            total.update(chunk)
+    return total.hexdigest()
+
+
+def fetch(url: str, target: Path, size: int, digest: str, progress=lambda done: None, attempts: int = 3) -> int:
+    """Download a known file once, atomically, resuming a partial one. Returns the bytes downloaded."""
     if has_size(target, size):
         return 0
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -586,10 +583,13 @@ def fetch(url: str, target: Path, size: int, progress=lambda done: None, attempt
                         if time.time() - last > 2:
                             progress(done)
                             last = time.time()
-            if done > size:                # not the file we expected: the next attempt starts over
-                partial.unlink()
-            if done != size:
+            if done < size:                # cut short: the next attempt goes on from here
                 raise OSError(f"vieram {done} bytes de {size}")
+            if done > size or digest_of(partial) != digest:
+                partial.unlink()           # not the file we expected: the next attempt starts over
+                raise OSError("o conteúdo não é o esperado")
+            if sys.platform != "win32":
+                partial.chmod(0o755 if target == program_path() else 0o644)
             partial.replace(target)
             return downloaded
         except urllib.error.HTTPError as error:
@@ -607,99 +607,9 @@ def fetch(url: str, target: Path, size: int, progress=lambda done: None, attempt
 
 def download_hint(url: str) -> str:
     host = urllib.parse.urlparse(url).netloc
-    return (f"Verifique a internet ou se a rede bloqueia {host}. Dá para usar um espelho do Hugging Face com "
-            "a variável HF_ENDPOINT. Depois rode /explica-audio setup de novo; o download continua de onde parou.")
-
-
-def model_ready() -> bool:
-    return all(has_size(model_dir() / name, size) for name, size in MODEL_FILES.items())
-
-
-def download_model() -> int:
-    """Download what is missing of the voice. Returns the bytes downloaded."""
-    total, before, downloaded = sum(MODEL_FILES.values()), 0, 0
-    for name, size in MODEL_FILES.items():
-        def progress(done: int, before: int = before) -> None:
-            set_status(fase="baixando a voz", feito_mb=round((before + done) / 1e6), total_mb=round(total / 1e6))
-        downloaded += fetch(model_url(name), model_dir() / name, size, progress)
-        before += size
-    return downloaded
-
-
-# ---- the voice engine environment -----------------------------------------------------------
-
-def uv_binary() -> str | None:
-    return os.environ.get("UV") or shutil.which("uv")
-
-
-def engine_env_ready() -> bool:
-    return venv_python().exists() and read_json(venv_dir() / ".explica-audio-ok", None) == ENGINE_SPEC
-
-
-def run_quiet(command: list[str], what: str, timeout: int = 900) -> None:
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, **NO_WINDOW)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise UserError(f"falhou ao {what}: {error}", "Rode /explica-audio setup de novo.") from error
-    if result.returncode != 0:
-        tail = (result.stderr or result.stdout).strip().splitlines()[-6:]
-        raise UserError(f"falhou ao {what}", " ".join(tail) or "Rode /explica-audio setup de novo.")
-
-
-def site_packages() -> Path | None:
-    found = sorted(venv_dir().glob("Lib/site-packages")) + sorted(venv_dir().glob("lib/python3*/site-packages"))
-    return found[0] if found else None
-
-
-def prune_engine_env() -> int:
-    """Delete what the voice never loads: test suites and onnxruntime's offline tools. Returns bytes freed."""
-    if os.environ.get("EXPLICA_AUDIO_SEM_PODA") == "1":
-        return 0
-    packages = site_packages()
-    if not packages:
-        return 0
-    doomed = [packages / "onnxruntime" / name for name in ("transformers", "quantization", "tools")]
-    for package in ("numpy", "onnxruntime"):
-        doomed += (packages / package).rglob("tests")
-    freed = 0
-    for path in doomed:
-        try:
-            if path.is_dir():
-                freed += sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
-                shutil.rmtree(path)
-        except OSError:
-            pass
-    return freed
-
-
-def ensure_engine_env() -> dict:
-    """Create the private venv with the voice libraries. Returns the time each step took."""
-    if engine_env_ready():
-        return {}
-    uv = uv_binary()
-    if not uv:
-        raise UserError("o uv não foi encontrado", UV_HINT)
-    set_status(fase="instalando as bibliotecas da voz")
-    started = time.time()
-    if venv_dir().exists():   # an older version or a broken venv: start clean (uv's cache keeps it fast)
-        shutil.rmtree(venv_dir(), ignore_errors=True)
-    venv = str(venv_dir())
-    try:
-        run_quiet([uv, "venv", venv, "--python", ENGINE_PYTHON, "--quiet"], "criar o ambiente de voz")
-    except UserError:
-        # No Python 3.10-3.13 found and none could be downloaded: try the one running this script.
-        if not (3, 10) <= sys.version_info[:2] <= (3, 13):
-            raise
-        shutil.rmtree(venv_dir(), ignore_errors=True)
-        run_quiet([uv, "venv", venv, "--python", sys.executable, "--quiet"], "criar o ambiente de voz")
-    created = time.time()
-    python = str(venv_python())
-    run_quiet([uv, "pip", "install", "--python", python, "--quiet", *ENGINE_DEPS], "instalar o motor de voz")
-    run_quiet([uv, "pip", "install", "--python", python, "--quiet", "--no-deps", *ENGINE_NODEPS],
-              "instalar o motor de voz")
-    prune_engine_env()
-    write_json(venv_dir() / ".explica-audio-ok", ENGINE_SPEC)
-    return {"ambiente_s": round(created - started, 1), "bibliotecas_s": round(time.time() - created, 1)}
+    return (f"Verifique a internet ou se a rede bloqueia {host}. Dá para usar um espelho com as variáveis HF_ENDPOINT "
+            "(Hugging Face) e EXPLICA_AUDIO_ESPELHO (GitHub). Depois rode /explica-audio setup de novo; o download "
+            "continua de onde parou.")
 
 
 class InstallLock:
@@ -760,12 +670,17 @@ def fake_voice() -> bool:
 
 
 def voice_ready() -> bool:
-    return fake_voice() or (engine_env_ready() and model_ready())
+    if fake_voice():
+        return True
+    try:
+        return all(has_size(path, size) for _, path, size, _ in needed_files()) and program_path().is_file()
+    except UserError:
+        return False
 
 
 def ensure_ready(wait_s: int = 900) -> dict:
-    """Make sure the libraries and the voice are in place, installing what is missing.
-    If another process is installing, wait for it. Returns timings and sizes."""
+    """Make sure the voice is in place, downloading what is missing. If another process is
+    already doing it, wait for it. Returns timings and sizes."""
     if voice_ready():
         return {}
     lock = InstallLock()
@@ -789,74 +704,77 @@ def ensure_ready(wait_s: int = 900) -> dict:
 
 
 def install() -> dict:
-    """Libraries and voice at the same time: the voice downloads while uv installs."""
-    started = time.time()
-    report: dict = {}
-    failures: list[BaseException] = []
-
-    def get_model() -> None:
-        began = time.time()
-        try:
-            report["baixado_mb"] = round(download_model() / 1e6, 1)
-        except BaseException as error:   # noqa: BLE001 - re-raised in the caller's thread
-            failures.append(error)
-        report["voz_s"] = round(time.time() - began, 1)
-
-    worker = threading.Thread(target=get_model, daemon=True)
-    worker.start()
-    try:
-        report.update(ensure_engine_env())
-    finally:
-        worker.join()
-    if failures:
-        raise failures[0]
-    report["total_s"] = round(time.time() - started, 1)
+    started, files = time.time(), needed_files()
+    total, before, downloaded = sum(size for _, _, size, _ in files), 0, 0
+    for url, target, size, digest in files:
+        def progress(done: int, before: int = before) -> None:
+            set_status(fase="baixando a voz", feito_mb=round((before + done) / 1e6), total_mb=round(total / 1e6))
+        progress(0)
+        downloaded += fetch(url, target, size, digest, progress)
+        before += size
+    if not program_path().is_file():
+        raise UserError(f"não achei o programa de voz em {program_path()}", "Confira a variável EXPLICA_AUDIO_PROGRAMA.")
+    report = {"baixado_mb": round(downloaded / 1e6, 1), "total_s": round(time.time() - started, 1)}
     set_status(fase="pronto", **report)
     return report
 
 
 def disk_usage_mb() -> float:
     total = 0
-    for folder in (venv_dir(), models_dir()):
-        for root, _, files in os.walk(folder):
-            for name in files:
-                path = os.path.join(root, name)
-                try:
-                    if not os.path.islink(path):   # the venv's python links to an interpreter elsewhere
-                        total += os.path.getsize(path)
-                except OSError:
-                    pass
+    for folder in (home() / "programa", home() / "modelos"):
+        for path in folder.rglob("*"):
+            try:
+                total += path.stat().st_size if path.is_file() else 0
+            except OSError:
+                pass
     return round(total / 1e6, 1)
 
 
-def call_engine(request: dict, timeout: int = 900) -> dict:
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+def program_command() -> list[str]:
+    return [str(program_path())]
+
+
+def call_program(request: dict, timeout: int = 900) -> dict:
+    """Run explica-voz once. It works from the data folder, so the paths in the request stay short and plain."""
     try:
-        result = subprocess.run([str(venv_python()), str(ENGINE_SCRIPT)], input=json.dumps(request).encode(),
-                                capture_output=True, timeout=timeout, env=env, **NO_WINDOW)
+        result = subprocess.run(program_command(), input=json.dumps(request).encode(), capture_output=True, timeout=timeout,
+                                cwd=home(), **NO_WINDOW)
     except subprocess.TimeoutExpired as error:
-        raise UserError("o motor de voz demorou demais", "Peça uma parte menor do código.") from error
+        raise UserError("a voz demorou demais", "Peça uma parte menor do código.") from error
     except OSError as error:
-        raise UserError(f"o motor de voz não abriu: {error}", "Rode /explica-audio setup.") from error
-    stdout = result.stdout.decode("utf-8", "replace").strip().splitlines()
+        raise UserError(f"o programa de voz não abriu: {error}",
+                        f"Veja se o antivírus bloqueou {program_path()} e rode /explica-audio setup.") from error
     try:
-        answer = json.loads(stdout[-1])
+        answer = json.loads(result.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
     except (IndexError, ValueError):
-        tail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-6:]
-        raise UserError("o motor de voz falhou", " ".join(tail) or "Rode /explica-audio setup.") from None
+        tail = result.stderr.decode("utf-8", "replace").strip().splitlines()[-4:]
+        raise UserError(f"o programa de voz parou no meio (código {result.returncode})",
+                        " ".join(tail) or "Rode /explica-audio setup.") from None
     if not answer.get("ok"):
-        raise UserError(answer.get("erro") or "o motor de voz falhou", answer.get("dica") or "")
+        raise UserError(answer.get("erro") or "a voz falhou", "Rode /explica-audio setup.")
     return answer
 
 
-def synthesize(segments: list[dict], target: Path, language: str, config: dict) -> str:
-    """Speak the paragraphs into a WAV file. Returns the name of the voice."""
+def speak(lines: list[tuple[str, str]], target: Path, speed: float, silence: float = PAUSE_PIECES) -> bool:
+    """Speak each (voice, text) into one .wav, with an .mp3 next to it. False when the voice stumbled somewhere."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     if fake_voice():
-        write_fake_speech(target, segments, float(config["velocidade"]))
-        return config["voz"]
+        write_fake_speech(target, [text for _, text in lines], speed, silence)
+        return True
     ensure_ready()
-    return call_engine({"acao": "sintetizar", "pasta": str(model_dir()), "segmentos": segments, "idioma": language,
-                        "voz": config["voz"], "velocidade": config["velocidade"], "saida": str(target)})["voz"]
+    voices = [(VOICES[name], text) for name, text in lines]
+    answer = call_program({
+        "modelo": model_dir().relative_to(home()).as_posix(), "saida": target.with_suffix("").relative_to(home()).as_posix(),
+        "velocidade": speed, "silencio": silence,
+        "falas": [{"texto": text, "idioma": voice["idioma"], "voz": voice["timbre"], "controles": voice["controles"],
+                   "semente": SEED} for voice, text in voices]})
+    return bool(answer.get("completa", True))
+
+
+def say(text: str, target: Path, language: str, config: dict) -> tuple[str, bool]:
+    """Speak a text in the voice of its language. Returns (name of the voice, whether it read everything)."""
+    voice = config["vozes"][language]
+    return voice.capitalize(), speak([(voice, piece) for piece in speech_pieces(text)], target, config["velocidade"])
 
 
 def cleanup_cache() -> int:
@@ -931,23 +849,10 @@ def deliver(audio: Path, title: str, duration: float, play: bool, language: str 
         playing = start_playback(audio, duration)
         if not playing and mode == "tocar":
             mode, reason = "card", "sem player de áudio nesta máquina"
-    if mode in ("card", "ambos"):
-        ensure_mp3(audio)
     return {"audio": str(audio), "legenda": f"{title} · {format_duration(duration)}",
             "duracao": format_duration(duration), "duracao_s": round(duration, 1), "modo": mode,
             "motivo_modo": reason, "tocando": playing,
             "alto_falante": not is_remote() and player_command(audio) is not None}
-
-
-def ensure_mp3(audio: Path) -> None:
-    """The player in the chat reads the whole audio in one message, so give it a small file.
-    Best effort: without it the player uses the WAV."""
-    if audio.with_suffix(".mp3").is_file() or not engine_env_ready():
-        return
-    try:
-        call_engine({"acao": "mp3", "audio": str(audio)}, timeout=120)
-    except UserError:
-        pass
 
 
 def cmd_narrar(args) -> dict:
@@ -963,7 +868,7 @@ def cmd_narrar(args) -> dict:
     transcript, _ = redact_secrets(strip_markup(narration), language)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     audio = audio_dir() / f"{stamp}-{slugify(title)}.wav"
-    voice = synthesize(speech_segments(spoken, config["velocidade"]), audio, language, config)
+    voice, complete = say(spoken, audio, language, config)
     duration = wav_duration(audio)
     markers = validate_markers(data.get("roteiro") or [], repo_root())
     transcript_path = audio.with_suffix(".md")
@@ -974,6 +879,8 @@ def cmd_narrar(args) -> dict:
                        "transcricao": str(transcript_path)}
     save_state(state)
     warnings = []
+    if not complete:
+        warnings.append("A voz tropeçou em algum trecho. O texto certo está na transcrição.")
     if secrets:
         warnings.append(f"{secrets} valor(es) parecido(s) com segredo foram omitidos da fala.")
     invalid = sum(1 for m in markers if not m["valido"])
@@ -1001,17 +908,15 @@ def cmd_parar(args) -> dict:
 def cmd_setup(args) -> dict | None:
     config, language = load_config(), language_of(args.idioma)
     started = time.time()
+    audio = audio_dir() / f"{datetime.now():%Y%m%d-%H%M%S}-teste-de-voz.wav"
     try:
         report = ensure_ready()
-        segments = speech_segments(speech_text(HELLO_TEXT[language], language)[0], config["velocidade"])
-        if args.fundo:
-            # Background install (plugin hook): check that the voice really speaks, keep nothing.
-            with tempfile.TemporaryDirectory() as scratch:
-                synthesize(segments, Path(scratch) / "teste.wav", language, config)
+        voice, _ = say(HELLO_TEXT[language], audio, language, config)
+        if args.fundo:       # in the background: check that the voice really speaks, and keep nothing
+            for path in (audio, audio.with_suffix(".mp3")):
+                path.unlink(missing_ok=True)
             set_status(fase="pronto", **report, verificado_s=round(time.time() - started, 1))
             return None
-        audio = audio_dir() / f"{datetime.now():%Y%m%d-%H%M%S}-teste-de-voz.wav"
-        voice = synthesize(segments, audio, language, config)
     except Exception as error:   # noqa: BLE001 - in the background, the error goes to `info`
         if args.fundo:
             set_status(fase="erro", erro=str(error), dica=getattr(error, "dica", "") or "Rode /explica-audio setup.")
@@ -1045,6 +950,10 @@ def registered_player() -> dict | None:
 def player_works(entry: dict | None) -> bool:
     scripts = [Path(str(a)) for a in (entry or {}).get("args") or [] if str(a).endswith("player_mcp.py")]
     return bool(scripts) and scripts[-1].is_file()
+
+
+def uv_binary() -> str | None:
+    return os.environ.get("UV") or shutil.which("uv")
 
 
 def player_status() -> dict:
@@ -1088,8 +997,9 @@ def cmd_preparar(args) -> None:
     try:
         if os.environ.get("EXPLICA_AUDIO_SEM_PREPARO") == "1":
             return None
-        if not uv_binary() or install_busy() or voice_ready():
+        if install_busy() or voice_ready():
             return None
+        needed_files()                 # nothing to do in the background when there is no program for this computer
         home().mkdir(parents=True, exist_ok=True)
         set_status(fase="começando a instalação em segundo plano")
         spawn_detached([sys.executable, str(Path(__file__).resolve()), "setup", "--sem-audio", "--fundo"],
@@ -1099,51 +1009,41 @@ def cmd_preparar(args) -> None:
     return None
 
 
-def voice_intro(voice: str, language: str) -> str:
-    sentence, letters, numbers = VOICE_NAMES[language]
-    return sentence.format(f"{letters[voice[0]]} {numbers[int(voice[1]) - 1]}")
-
-
 def cmd_vozes(args) -> dict:
     if args.nome:
         return choose_voice(args.nome)
     config, language = load_config(), language_of(args.idioma)
-    folder = audio_dir() / f"vozes-{language}-{datetime.now():%Y%m%d-%H%M%S}"
-    folder.mkdir(parents=True, exist_ok=True)
-    segments = speech_segments(speech_text(SAMPLE_TEXT[language], language)[0], config["velocidade"])
-    voices = [{"nome": voice, "intro": voice_intro(voice, language)} for voice in VOICES]
-    if fake_voice():
-        files = {voice: folder / f"{voice}.wav" for voice in VOICES}
-        for target in files.values():
-            write_fake_speech(target, segments, float(config["velocidade"]))
-    else:
-        ensure_ready()
-        answer = call_engine({"acao": "vozes", "pasta": str(model_dir()), "segmentos": segments, "idioma": language,
-                              "vozes": voices, "velocidade": config["velocidade"], "pasta_saida": str(folder)})
-        files = {sample["nome"]: Path(sample["arquivo"]) for sample in answer["amostras"]}
-    joined = concat_wavs(list(files.values()), folder / "todas.wav", gap_s=0.6)
-    if joined is None:
-        raise UserError("não consegui gerar as amostras de voz", "Rode /explica-audio setup.")
-    result = deliver(joined, "Vozes da Explica Áudio", wav_duration(joined), play=not args.sem_audio, language=language)
-    return {"ok": True, **result, "idioma": language, "voz_atual": config["voz"],
-            "amostras": [{"ordem": n, "nome": voice, "descricao": "feminina" if voice[0] == "F" else "masculina"}
-                         for n, voice in enumerate(files, 1)],
+    names = [name for name, voice in VOICES.items() if voice["idioma"] == language]
+    lines = [(name, SAMPLE_TEXT[language].format("a" if VOICES[name]["genero"] == "feminina" else "o", name.capitalize()))
+             for name in names]
+    audio = audio_dir() / f"{datetime.now():%Y%m%d-%H%M%S}-vozes-{language}.wav"
+    speak(lines, audio, config["velocidade"], PAUSE_SAMPLES)
+    result = deliver(audio, "Vozes da Explica Áudio", wav_duration(audio), play=not args.sem_audio, language=language)
+    return {"ok": True, **result, "idioma": language, "voz_atual": config["vozes"][language].capitalize(),
+            "amostras": [{"ordem": n, "nome": name.capitalize(), "descricao": VOICES[name]["genero"]}
+                         for n, name in enumerate(names, 1)],
             "como_escolher": "/explica-audio vozes <nome>  (ou padrão, para voltar)"}
 
 
 def choose_voice(name: str) -> dict:
-    wanted = name.strip().upper()
-    voice = DEFAULT_VOICE if wanted in ("PADRAO", "PADRÃO") else wanted
-    if voice not in VOICES:
-        raise UserError(f"não conheço a voz {name.strip()!r}", f"Vozes: {', '.join(VOICES)}.")
-    save_config({**load_config(), "voz": voice})
-    return {"ok": True, "voz": voice}
+    """Each voice speaks one language, so choosing one doesn't change the other language."""
+    wanted = unicodedata.normalize("NFKD", name.strip().lower()).encode("ascii", "ignore").decode()
+    config = load_config()
+    if wanted == "padrao":
+        save_config({**config, "vozes": DEFAULT_VOICES})
+        return {"ok": True, "vozes": {language: voice.capitalize() for language, voice in DEFAULT_VOICES.items()}}
+    if wanted not in VOICES:
+        known = ", ".join(f"{voice.capitalize()} ({data['idioma']})" for voice, data in VOICES.items())
+        raise UserError(f"não conheço a voz {name.strip()!r}", f"Vozes: {known}.")
+    language = VOICES[wanted]["idioma"]
+    save_config({**config, "vozes": {**config["vozes"], language: wanted}})
+    return {"ok": True, "voz": wanted.capitalize(), "idioma": language}
 
 
 def cmd_velocidade(args) -> dict:
     config = load_config()
     if args.valor:
-        hint = f"Use um número entre {SLOWEST} e {FASTEST}. O padrão é {DEFAULTS['velocidade']}."
+        hint = f"Use um número entre {SLOWEST} e {FASTEST}. O padrão é {DEFAULT_SPEED}."
         try:
             speed = float(args.valor.replace(",", ".").rstrip("xX"))
         except ValueError:
@@ -1152,7 +1052,7 @@ def cmd_velocidade(args) -> dict:
             raise UserError("velocidade fora do intervalo", hint)
         config["velocidade"] = round(speed, 2)
         save_config(config)
-    return {"ok": True, "velocidade": config["velocidade"], "padrao": DEFAULTS["velocidade"]}
+    return {"ok": True, "velocidade": config["velocidade"], "padrao": DEFAULT_SPEED}
 
 
 def cmd_info(args) -> dict:
@@ -1162,8 +1062,8 @@ def cmd_info(args) -> dict:
     installing = not ready and install_busy()
     status = read_json(status_path(), {})
     info = {"ok": True, "versao": VERSION, "pronto": ready, "instalando": installing,
-            "voz": config["voz"], "velocidade": config["velocidade"], "modo": mode, "motivo_modo": reason,
-            "uv": bool(uv_binary()),
+            "vozes": {language: name.capitalize() for language, name in config["vozes"].items()},
+            "velocidade": config["velocidade"], "modo": mode, "motivo_modo": reason,
             "alto_falante": not is_remote() and player_command(Path("teste.wav")) is not None,
             "pasta": str(home())}
     if installing:

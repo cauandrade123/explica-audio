@@ -10,11 +10,11 @@
 - **Voz natural rodando na sua máquina**: sem chave de API e sem serviço de voz na nuvem. Depois da primeira vez, funciona offline.
 - **Um minuto por vez**: primeiro a ideia principal, depois você clica nas partes que quer aprofundar.
 - **Leve no contexto**: um subagente lê o código, e a sua conversa recebe só um resumo curto.
-- **Feita para o português do Brasil**, com uma lista de pronúncia para o jargão de dev. Em inglês também funciona.
+- **Feita para o português do Brasil**: fala "middleware", "deploy" e "token" do jeito que a gente fala. Em inglês também funciona.
 
 ## Instalação
 
-Você precisa do [uv](https://docs.astral.sh/uv/), que instala o motor de voz para você (e o Python, se você não tiver um entre 3.10 e 3.13):
+Você precisa do [uv](https://docs.astral.sh/uv/), que roda a skill (e baixa o Python, se você não tiver um), e de um computador com Windows ou Linux e processador de 2013 para cá (com AVX2):
 
 ```bash
 # macOS / Linux
@@ -33,12 +33,12 @@ npx skills add cauandrade123/explica-audio
 /explica-audio setup
 ```
 
-O `setup` baixa a voz uma única vez (uns 430 MB) e pergunta se pode registrar o player no seu Claude Code. O player é um servidor local pequeno que só serve para mostrar o áudio na conversa. Ele aparece a partir da próxima sessão. Tudo fica em `~/.explica-audio`, sem PyTorch.
+O `setup` baixa a voz uma única vez (uns 830 MB) e pergunta se pode registrar o player no seu Claude Code. O player é um servidor local pequeno que só serve para mostrar o áudio na conversa. Ele aparece a partir da próxima sessão. Tudo fica em `~/.explica-audio`, sem PyTorch e sem placa de vídeo.
 
 <details>
 <summary>Outros jeitos de instalar</summary>
 
-- **Plugin do Claude Code**: `/plugin marketplace add cauandrade123/explica-audio` e depois `/plugin install explica-audio@explica-audio`. Já traz o player e baixa a voz em segundo plano, uns 430 MB, na primeira sessão que você abrir (a variável `EXPLICA_AUDIO_SEM_PREPARO=1` desliga isso). O comando pode aparecer como `/explica-audio:explica-audio`. Há relatos de versões do app que não mostram players de plugins; se acontecer com você, use o skills.sh.
+- **Plugin do Claude Code**: `/plugin marketplace add cauandrade123/explica-audio` e depois `/plugin install explica-audio@explica-audio`. Já traz o player e baixa a voz em segundo plano, uns 830 MB, na primeira sessão que você abrir (a variável `EXPLICA_AUDIO_SEM_PREPARO=1` desliga isso). O comando pode aparecer como `/explica-audio:explica-audio`. Há relatos de versões do app que não mostram players de plugins; se acontecer com você, use o skills.sh.
 - **Na mão**: copie `skills/explica-audio` para `~/.claude/skills/` e rode `/explica-audio setup`.
 
 </details>
@@ -57,7 +57,7 @@ O `setup` baixa a voz uma única vez (uns 430 MB) e pergunta se pode registrar o
 | `/explica-audio <o quê>` | Explica uma feature ou fluxo, um arquivo ou função, ou as suas mudanças mais recentes, em cerca de 1 minuto. Depois oferece 2 ou 3 partes para aprofundar. |
 | `/explica-audio parar` | Para o áudio nos alto-falantes. |
 | `/explica-audio repetir` | Mostra a última explicação de novo. |
-| `/explica-audio vozes` | Toca uma amostra das dez vozes. Escolha com `/explica-audio vozes M3`. |
+| `/explica-audio vozes` | Toca uma amostra de cada voz. Escolha com `/explica-audio vozes Leonor`. |
 | `/explica-audio velocidade 0.9` | Muda a velocidade da fala (0.7 a 2; o padrão é 1). |
 | `/explica-audio setup` | Instala ou conserta a voz e o player. |
 
@@ -75,9 +75,9 @@ A detecção é automática. Para mudar na mão, use a variável de ambiente `EX
 
 1. Você roda `/explica-audio <alvo>`.
 2. Um subagente Sonnet lê só o código necessário e escreve uma narração de 1 minuto para ser ouvida: o que é, o caminho dos dados e o cuidado principal. Junto vêm os marcos `arquivo:linha` e as partes que dá para aprofundar.
-3. O `explica_audio.py` tira código, links e qualquer coisa parecida com segredo, ajusta a pronúncia do jargão e roda o modelo de voz na sua CPU.
+3. O `explica_audio.py` tira código, links e qualquer coisa parecida com segredo e entrega o texto para a voz, que roda no seu processador.
 4. Cada marco é conferido nos seus arquivos, e os que não batem são descartados.
-5. A voz fala várias frases de uma vez, para a entonação sair natural, e várias partes ao mesmo tempo, para você esperar menos. As pausas que ela esticaria são encurtadas.
+5. A voz fala o texto inteiro de uma vez, para a entonação sair natural, e o som é montado enquanto ela ainda fala, para você esperar menos. O próprio modelo diz qual palavra está lendo: se pular um trecho ou travar, a fala é refeita sozinha. As pausas longas são encurtadas.
 6. Você recebe o player na conversa ou o som nos alto-falantes, com os marcos na tela.
 
 ## Privacidade e segurança
@@ -89,22 +89,23 @@ A detecção é automática. Para mudar na mão, use a variável de ambiente `EX
 
 ## A voz
 
-É o [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), da Supertone, rodando na sua CPU. Escolhemos de ouvido, em testes às cegas em português contra vozes locais menores, porque foi a que soou mais natural. É por isso que a primeira vez é pesada: 400 MB da voz e uns 30 MB de bibliotecas. Se você não tiver um Python entre 3.10 e 3.13, o uv baixa um também (~25 MB). Instalado, ocupa uns 490 MB no Windows.
+É o [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini), da Zyphra, rodando no seu processador. Escolhemos de ouvido, comparando várias vozes locais em português, porque foi a que mais pareceu gente falando. É por isso que a primeira vez é pesada: uns 830 MB. Depois, 1 minuto de áudio fica pronto em uns 12 segundos (medido num Ryzen 7 5700G, sem usar a placa de vídeo).
 
-São dez vozes, `F1` a `F5` (femininas) e `M1` a `M5` (masculinas), e todas falam português e inglês. A padrão é a `F2`.
+São duas vozes por idioma: Thiago e Leonor em português, Wyatt e Savannah em inglês. As padrão são Thiago e Wyatt. Todas são geradas por IA; se você publicar um dos áudios, avise.
 
-A voz tem licença própria, a [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). O uso é livre, inclusive no trabalho, mas não para enganar, se passar por alguém ou prejudicar pessoas. Se você publicar um dos áudios, avise que a voz é gerada por IA.
+Quem faz a voz falar é o `explica-voz`, um programa pequeno feito para este projeto, sem nada para instalar junto. O código está em [`motor/`](motor), e a skill confere a impressão digital (SHA-256) de tudo que baixa antes de usar.
 
-A lista de pronúncia do jargão fica em `skills/explica-audio/scripts/lexico_pt_br.json`; adicione palavras suas em `~/.explica-audio/lexico.json`.
+A voz já fala quase todo o jargão de dev direito. Os poucos termos que ela erra estão em `skills/explica-audio/scripts/lexico_pt_br.json`; adicione os seus em `~/.explica-audio/lexico.json`.
 
 ## Problemas comuns
 
-- **A voz não baixa**: ela vem do huggingface.co, e algumas redes de empresa bloqueiam esse site. Dá para usar um espelho do Hugging Face com a variável `HF_ENDPOINT`. Se a conexão cair, o próximo `setup` continua o download de onde parou.
+- **A voz não baixa**: ela vem do huggingface.co e do github.com, e algumas redes de empresa bloqueiam esses sites. Dá para usar um espelho com as variáveis `HF_ENDPOINT` e `EXPLICA_AUDIO_ESPELHO`. Se a conexão cair, o próximo `setup` continua o download de onde parou.
+- **O antivírus reclamou do `explica-voz`**: ele é novo e não tem assinatura paga, então alguns antivírus desconfiam. Libere o arquivo, ou compile o seu com as instruções de [`motor/`](motor).
 - **O player não aparece**: abra uma sessão nova depois do `setup` e confira em `/mcp` se o servidor `explica-audio-player` está conectado (no plugin, o nome é `player`). O log fica em `~/.explica-audio/player-mcp.log`.
 - **Ver como foi a instalação em segundo plano**: `~/.explica-audio/instalacao.json` mostra a fase, os tempos e o último erro.
 - **Sem som no Linux**: instale um player como `pulseaudio-utils`, `pipewire` ou `alsa-utils` (`paplay`, `pw-play` ou `aplay`).
 - **Uma palavra sai errada**: escreva como ela deve soar em `~/.explica-audio/lexico.json`, por exemplo `{"nginx": "êndjin éks"}`.
-- **Começar do zero**: apague `~/.explica-audio/venv` e rode `/explica-audio setup`.
+- **Começar do zero**: apague `~/.explica-audio/programa` e `~/.explica-audio/modelos` e rode `/explica-audio setup`.
 - **Desinstalar**: rode `claude mcp remove --scope user explica-audio-player` e apague `~/.explica-audio` e a pasta da skill.
 
 ## Próximos passos
@@ -116,13 +117,13 @@ A lista de pronúncia do jargão fica em `skills/explica-audio/scripts/lexico_pt
 ## Como contribuir
 
 ```bash
-uv run --with numpy python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
 
-Os testes usam um motor de voz falso, então não precisam de modelo, internet nem alto-falante. Os testes do player abrem a página do player no Chrome sem janela, quando o Playwright está instalado. O CI roda os testes no Linux, macOS e Windows, mais um teste rápido com a voz de verdade.
+Os testes usam um motor de voz falso, então não precisam de modelo, internet nem alto-falante. Os testes do player abrem a página do player no Chrome sem janela, quando o Playwright está instalado. O CI roda os testes no Linux, macOS e Windows, mais um teste rápido com a voz de verdade no Linux e no Windows. Para mexer no programa da voz, veja [`motor/`](motor).
 
 ## Licença
 
-MIT. A voz e as bibliotecas mantêm as próprias licenças; veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. A voz e as bibliotecas dela mantêm as próprias licenças; veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Feito no Brasil por [Cauã](https://github.com/cauandrade123).

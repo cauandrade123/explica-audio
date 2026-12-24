@@ -1,0 +1,79 @@
+name: Programa da voz
+
+# Builds explica-voz and the decoder file for a release. See motor/README.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["motor/**", ".github/workflows/motor.yml"]
+
+env:
+  ZONOS3: afa8e4b23138a195817116ac0ae2dc572f5e0131
+  MODELO: 8843977b1f3340c2bd8d7082692809ad5189e33c
+
+jobs:
+  linux-windows:
+    name: Linux e Windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build g++-mingw-w64-x86-64-posix
+      - name: Linux
+        run: |
+          cmake -S motor -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          ./build/explica-voz --versao
+      - name: Windows
+        run: |
+          cmake -S motor -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+            -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix \
+            -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres
+          cmake --build build-win
+      - name: Tamanhos e impressões digitais
+        run: |
+          mkdir pronto
+          cp build/explica-voz pronto/explica-voz-linux-x64
+          cp build-win/explica-voz.exe pronto/explica-voz-windows-x64.exe
+          cd pronto && (wc -c *; sha256sum *) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: explica-voz-linux-windows
+          path: pronto/
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ninja
+      - run: |
+          cmake -S motor -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ./build/explica-voz --versao
+          mkdir pronto && cp build/explica-voz pronto/explica-voz-macos-arm64
+          cd pronto && (wc -c *; shasum -a 256 *) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: explica-voz-macos
+          path: pronto/
+
+  decodificador:
+    name: zac-q6k.gguf
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Converte o decodificador do modelo para q6_k
+        run: |
+          git clone --filter=blob:none https://github.com/Zyphra/ZONOS3-Mini zonos3
+          git -C zonos3 checkout "$ZONOS3"
+          git -C zonos3 submodule update --init servers/ggml/ggml
+          cmake -S zonos3/servers/ggml -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target quantize-cli -j4
+          curl -fL -o zac-keep2.gguf "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/$MODELO/gguf/zac-keep2.gguf"
+          mkdir pronto && build/quantize-cli zac-keep2.gguf pronto/zac-q6k.gguf q6_k
+          cd pronto && (wc -c *; sha256sum *) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zac-q6k
+          path: pronto/
