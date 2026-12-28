@@ -12,6 +12,10 @@ Here the skill explains its own code:
 
 https://github.com/user-attachments/assets/857358a5-4b6a-46c1-93f6-411f7e65f617
 
+🇧🇷 **Em português**, com a voz brasileira ([leia o resto em português](README.pt-BR.md)):
+
+https://github.com/user-attachments/assets/c005c00e-f79f-4959-b47d-7b5a39aa4912
+
 - **Understand code you didn't write**: what the AI just generated, a teammate's feature, a repo you just joined.
 - **A natural voice that runs on your machine**: no API key and no cloud speech service; it works offline after the first run.
 - **One minute at a time**: the main idea first, then you click the parts you want to go deeper on.
